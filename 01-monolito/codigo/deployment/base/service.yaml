@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: eshop-monolith
+spec:
+  selector:
+    app: eshop-monolith
+  ports:
+    - port: 80
+      targetPort: 8080

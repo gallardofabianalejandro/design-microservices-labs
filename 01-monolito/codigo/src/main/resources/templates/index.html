@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Inicio')}"></head>
+<body>
+<nav th:replace="~{fragments :: nav}"></nav>
+<main class="container">
+    <h1>eShop</h1>
+    <p>Tienda de ejemplo del curso de arquitectura de microservicios (unidad 1: monolito).</p>
+    <a role="button" th:href="@{/products}">Ver productos</a>
+</main>
+</body>
+</html>

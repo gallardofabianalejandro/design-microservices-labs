@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Pedido confirmado')}"></head>
+<body>
+<nav th:replace="~{fragments :: nav}"></nav>
+<main class="container">
+    <article>
+        <h1>Gracias por tu compra</h1>
+        <p>Tu pedido por <strong th:text="${'$' + #numbers.formatDecimal(order.totalPrice, 1, 2)}">$0.00</strong> se registro correctamente.</p>
+        <a role="button" th:href="@{/orders}">Ver pedidos</a>
+    </article>
+</main>
+</body>
+</html>

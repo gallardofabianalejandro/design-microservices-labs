@@ -1,0 +1,35 @@
+# Pedidos de la unidad 1. La tienda es web (Thymeleaf): no hay API REST de negocio todavia.
+# Con AUTH_ENABLED=false (sin login) los POST no necesitan CSRF ni credenciales.
+
+### Salud del servicio
+GET {{baseUrl}}/actuator/health
+
+> {%
+  client.test("el servicio esta UP", function () {
+    client.assert(response.body.status === "UP", "estado: " + response.body.status);
+  });
+%}
+
+### Catalogo (HTML)
+GET {{baseUrl}}/products
+
+### Agregar el producto 1 al carrito (devuelve el fragmento de confirmacion)
+POST {{baseUrl}}/products/1/cart
+
+### Carrito
+GET {{baseUrl}}/cart
+
+### Cambiar la cantidad del producto 1
+POST {{baseUrl}}/cart/items/1/quantity
+Content-Type: application/x-www-form-urlencoded
+
+quantity=3
+
+### Confirmar la compra
+POST {{baseUrl}}/checkout
+Content-Type: application/x-www-form-urlencoded
+
+firstName=Ana&lastName=Perez&emailAddress=ana@example.com&addressLine=Calle 1
+
+### Pedidos
+GET {{baseUrl}}/orders

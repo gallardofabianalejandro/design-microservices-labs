@@ -1,0 +1,10 @@
+# Material con derechos de autor del curso: no se sube
+designv3+slides.pdf
+*.pdf.bak
+
+# Build e IDE
+target/
+.idea/
+*.iml
+.env.properties
+node_modules/

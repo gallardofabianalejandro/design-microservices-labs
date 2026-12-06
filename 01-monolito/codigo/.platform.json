@@ -1,0 +1,9 @@
+{
+  "artifactId": "eshop-monolith",
+  "groupId": "com.eshop",
+  "basePackage": "com.eshop.monolith",
+  "archetype": "com.nacionservicios.emv:microservice-hexagonal-archetype:2.5.1",
+  "bomVersion": "2.5.1",
+  "capabilities": "core,errors,observability,openapi,testing,web-ui,new-entity-tool",
+  "imageName": "gallardofabian/eshop-monolith"
+}

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Checkout')}"></head>
+<body>
+<nav th:replace="~{fragments :: nav}"></nav>
+<main class="container">
+    <h1>Checkout</h1>
+    <div class="grid">
+        <form th:action="@{/checkout}" method="post" th:object="${form}">
+            <ul th:if="${#fields.hasErrors('*')}"><li th:each="e : ${#fields.errors('*')}"><mark th:text="${e}">error</mark></li></ul>
+            <label for="firstName">Nombre</label>
+            <input id="firstName" type="text" th:field="*{firstName}"/>
+            <label for="lastName">Apellido</label>
+            <input id="lastName" type="text" th:field="*{lastName}"/>
+            <label for="emailAddress">Email</label>
+            <input id="emailAddress" type="text" th:field="*{emailAddress}"/>
+            <label for="addressLine">Direccion</label>
+            <input id="addressLine" type="text" th:field="*{addressLine}"/>
+            <button type="submit">Confirmar compra</button>
+        </form>
+        <section>
+            <h3>Tu carrito</h3>
+            <table>
+                <thead><tr><th>Producto</th><th>Cantidad</th><th>Total</th></tr></thead>
+                <tbody>
+                <tr th:each="item : ${cart.items}">
+                    <td th:text="${item.productName}">Producto</td>
+                    <td th:text="${item.quantity}">1</td>
+                    <td th:text="${'$' + #numbers.formatDecimal(item.total(), 1, 2)}">$0.00</td>
+                </tr>
+                </tbody>
+                <tfoot><tr><td colspan="2"><strong>Total</strong></td><td th:text="${'$' + #numbers.formatDecimal(cart.total(), 1, 2)}">$0.00</td></tr></tfoot>
+            </table>
+            <a role="button" class="secondary" th:href="@{/cart}">Volver al carrito</a>
+        </section>
+    </div>
+</main>
+</body>
+</html>
