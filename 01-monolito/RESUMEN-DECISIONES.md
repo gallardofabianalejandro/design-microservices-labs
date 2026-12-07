@@ -26,10 +26,15 @@ Ver tabla completa en `resumen-unidad.pdf` (sección 2). Resumen:
 - Cobertura por paquete como barrera: no se bajó el umbral (se agregaron tests).
 - Las páginas reciben DTOs de vista de `api/response` (`ProductView`, `CartView`, `OrderView`...), nunca objetos de `domain.model`. Lo cuidan una regla ArchUnit (`viewsDoNotReceiveDomainModel`, solo ve llamadas directas) y un test de `MockMvc` que revisa el tipo real de cada atributo del modelo.
 
+## Límites conocidos
+- El checkout guarda el pedido y luego borra el carrito, sin atomicidad ni idempotencia: un doble envío del formulario puede crear dos pedidos del mismo carrito. Se corrige con la base de datos (unidad 2).
+- El carrito en memoria lee, modifica y guarda sin control de concurrencia: dos "agregar" simultáneos del mismo usuario pueden perder una unidad.
+- La cantidad de un ítem no tiene tope superior (solo se exige al menos 1).
+
 ## Documentos
 - `diagrama/unidad-1-arquitectura.drawio|pdf|png`
 - `starters-y-cobertura.pdf`: starters usados y qué le falta al ecosistema.
 - `resumen-unidad.pdf`: ventajas, desventajas y lecciones.
 
 ## Verificado y no verificado
-Verificado: 80 tests y chequeo de cobertura de JaCoCo, recorrido por HTTP (el diagrama y los PDF aún dicen 78 tests). No verificado: navegador, Docker, Render, Grafana.
+Verificado: 80 tests y chequeo de cobertura de JaCoCo, recorrido por HTTP. No verificado: navegador, Docker, Render, Grafana.
