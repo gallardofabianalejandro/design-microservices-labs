@@ -88,6 +88,24 @@ class ShopControllerTest {
     }
 
     @Test
+    void pages_whenRendered_thenModelHoldsViewsAndNeverDomainObjects() throws Exception {
+        when(listProducts.listProducts()).thenReturn(List.of(LANTERN));
+        when(getCart.getCart("swn")).thenReturn(ShoppingCart.empty("swn").addProduct(LANTERN));
+        when(listOrders.listOrders("swn"))
+                .thenReturn(List.of(Order.place(ShoppingCart.empty("swn").addProduct(LANTERN), ADDRESS)));
+
+        for (var path : List.of("/products", "/cart", "/checkout", "/orders")) {
+            var modelAndView = mockMvc.perform(get(path)).andExpect(status().isOk()).andReturn().getModelAndView();
+            org.assertj.core.api.Assertions.assertThat(modelAndView).as("vista en " + path).isNotNull();
+            java.util.Objects.requireNonNull(modelAndView).getModel().values().stream()
+                    .flatMap(value -> value instanceof java.util.Collection<?> items ? items.stream() : java.util.stream.Stream.of(value))
+                    .forEach(value -> org.assertj.core.api.Assertions.assertThat(value.getClass().getName())
+                            .as("atributo del modelo en " + path)
+                            .doesNotStartWith("com.eshop.monolith.domain.model"));
+        }
+    }
+
+    @Test
     void products_whenAnonymous_thenRedirectsToLogin() throws Exception {
         mockMvc.perform(get("/products").accept(MediaType.TEXT_HTML).with(anonymous()))
                 .andExpect(status().is3xxRedirection())

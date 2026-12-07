@@ -42,6 +42,15 @@ class ArchitectureTest {
             .resideInAnyPackage("..infrastructure..", "..api..");
 
     @ArchTest
+    static final ArchRule viewsDoNotReceiveDomainModel = noClasses()
+            .that()
+            .resideInAPackage("..api.web..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..domain.model..")
+            .because("las vistas reciben DTOs de api.response, no objetos de dominio");
+
+    @ArchTest
     static final ArchRule entitiesLiveInInfrastructure = noClasses()
             .that()
             .areAnnotatedWith("jakarta.persistence.Entity")

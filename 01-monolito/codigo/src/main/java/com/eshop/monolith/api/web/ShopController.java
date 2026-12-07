@@ -1,6 +1,9 @@
 package com.eshop.monolith.api.web;
 
 import com.eshop.monolith.api.request.CheckoutRequest;
+import com.eshop.monolith.api.response.CartView;
+import com.eshop.monolith.api.response.OrderView;
+import com.eshop.monolith.api.response.ProductView;
 import com.eshop.monolith.domain.port.in.ListProductsUseCase;
 import com.eshop.monolith.domain.port.in.GetCartUseCase;
 import com.eshop.monolith.domain.port.in.AddToCartUseCase;
@@ -52,7 +55,7 @@ public class ShopController {
 
     @GetMapping("/products")
     String products(Model model) {
-        model.addAttribute("products", listProducts.listProducts());
+        model.addAttribute("products", listProducts.listProducts().stream().map(ProductView::from).toList());
         return "products";
     }
 
@@ -65,7 +68,7 @@ public class ShopController {
 
     @GetMapping("/cart")
     String cart(@Nullable Principal principal, Model model) {
-        model.addAttribute("cart", getCart.getCart(user(principal)));
+        model.addAttribute("cart", CartView.from(getCart.getCart(user(principal))));
         return "cart";
     }
 
@@ -88,7 +91,7 @@ public class ShopController {
 
     @GetMapping("/checkout")
     String checkoutForm(@Nullable Principal principal, Model model) {
-        var cart = getCart.getCart(user(principal));
+        var cart = CartView.from(getCart.getCart(user(principal)));
         if (cart.isEmpty()) {
             return CART_REDIRECT;
         }
@@ -102,11 +105,11 @@ public class ShopController {
             @Nullable Principal principal, Model model) {
         var userName = user(principal);
         if (errors.hasErrors()) {
-            model.addAttribute("cart", getCart.getCart(userName));
+            model.addAttribute("cart", CartView.from(getCart.getCart(userName)));
             return "checkout";
         }
         try {
-            model.addAttribute("order", checkout.checkout(userName, form.toAddress()));
+            model.addAttribute("order", OrderView.from(checkout.checkout(userName, form.toAddress())));
         } catch (com.eshop.monolith.domain.exception.EmptyCartException ex) {
             return CART_REDIRECT;
         }
@@ -115,7 +118,7 @@ public class ShopController {
 
     @GetMapping("/orders")
     String orders(@Nullable Principal principal, Model model) {
-        model.addAttribute("orders", listOrders.listOrders(user(principal)));
+        model.addAttribute("orders", listOrders.listOrders(user(principal)).stream().map(OrderView::from).toList());
         return "orders";
     }
 

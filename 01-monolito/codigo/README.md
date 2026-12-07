@@ -10,7 +10,7 @@ src/main/java/com.eshop.monolith
   domain/{model,port/in,port/out,exception}   Product, ShoppingCart, CartItem, Order, ShippingAddress; sin Lombok ni Spring
   application/usecase                          Catalog, Cart y Checkout (implementan los puertos de entrada)
   infrastructure/persistence                   adaptadores en memoria (catalogo con 9 productos, carritos, pedidos)
-  api/{web,request}                            ShopController (paginas Thymeleaf + htmx) y CheckoutRequest
+  api/{web,request}                            ShopController (paginas Thymeleaf + htmx), CheckoutRequest y api/response (DTOs de vista)
 ```
 
 Unidad 1 del curso "Design Microservices Architecture with Patterns & Principles": monolito de una sola app, datos en

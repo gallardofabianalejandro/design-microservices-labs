@@ -24,6 +24,7 @@ Ver tabla completa en `resumen-unidad.pdf` (sección 2). Resumen:
 - Si no hay usuario autenticado se usa `swn`.
 - htmx para agregar al carrito; el resto con páginas y redirecciones.
 - Cobertura por paquete como barrera: no se bajó el umbral (se agregaron tests).
+- Las páginas reciben DTOs de vista de `api/response` (`ProductView`, `CartView`, `OrderView`...), nunca objetos de `domain.model`. Lo cuidan una regla ArchUnit (`viewsDoNotReceiveDomainModel`, solo ve llamadas directas) y un test de `MockMvc` que revisa el tipo real de cada atributo del modelo.
 
 ## Documentos
 - `diagrama/unidad-1-arquitectura.drawio|pdf|png`
@@ -31,4 +32,4 @@ Ver tabla completa en `resumen-unidad.pdf` (sección 2). Resumen:
 - `resumen-unidad.pdf`: ventajas, desventajas y lecciones.
 
 ## Verificado y no verificado
-Verificado: `mvn verify` con 78 tests, recorrido por HTTP. No verificado: navegador, Docker, Render, Grafana.
+Verificado: 80 tests y chequeo de cobertura de JaCoCo, recorrido por HTTP (el diagrama y los PDF aún dicen 78 tests). No verificado: navegador, Docker, Render, Grafana.
