@@ -145,3 +145,14 @@ Usar los scripts de `npm run`: `npx` falla en esta ruta porque tiene un `&`.
 ## Arrancar desde el IDE
 
 Perfil activo `local` y variable `SPRING_DOCKER_COMPOSE_ENABLED=false` (si no, el perfil local exige Docker). Usuario `swn`, contraseña `admin`.
+
+## Arrancar con AOT cache (Java 25)
+
+```powershell
+.\run-aot.ps1               # http://localhost:8080 (swn / admin); Ctrl+C para detener
+.\run-aot.ps1 -Port 8090
+.\run-aot.ps1 -Reconstruir
+```
+
+La primera vez (o si cambió el código) empaqueta y entrena la caché; las siguientes arrancan directo. No sirve para el botón Run del IDE, que usa carpetas de clases.
+Medido en la máquina de desarrollo (mediana de 5, con ruido): sin nada 12,2 s, 36 s de CPU y 207 MB; con AOT más C1 4,6 s, 7,8 s de CPU y 191 MB.
