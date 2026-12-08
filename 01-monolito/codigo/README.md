@@ -124,3 +124,24 @@ Orden: arrancar el servicio (perfil `local`), correr registro y login, despues e
 ## Arquitectura
 - `task arch_check`: capas y limites, sin IA. Los mismos tests corren en `task verify`.
 - `task arch_review`: `arch_check` y despues el agente `arch-reviewer` (requiere Claude Code, consume tokens).
+
+## Pruebas de punta a punta (Playwright)
+
+Recorren la tienda en un navegador: login, catalogo, carrito, checkout, pedido y mis pedidos (9 casos). Levantan la app solas en el puerto 8089, sin Docker. No forman parte de `mvn verify`.
+
+```powershell
+cd e2e
+npm install
+npm run install-browsers
+npm test              # sin ventana
+npm run test:ver      # viendo el navegador
+npm run ui            # modo interactivo, paso a paso
+npm run report        # informe de la ultima corrida
+```
+
+Para verlas despacio: `$env:SLOW_MO=800; npm run test:ver`.
+Usar los scripts de `npm run`: `npx` falla en esta ruta porque tiene un `&`.
+
+## Arrancar desde el IDE
+
+Perfil activo `local` y variable `SPRING_DOCKER_COMPOSE_ENABLED=false` (si no, el perfil local exige Docker). Usuario `swn`, contraseña `admin`.
