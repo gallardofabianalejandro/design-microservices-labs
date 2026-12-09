@@ -16,7 +16,7 @@ services:
       # Debe ir ANTES del fallback de la SPA. Usa la URL publica de la API (no la red privada).
       - type: rewrite
         source: /api/*
-        destination: https://eshop-monolith.onrender.com/api/*
+        destination: https://eshop-monolith-q5eb.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
