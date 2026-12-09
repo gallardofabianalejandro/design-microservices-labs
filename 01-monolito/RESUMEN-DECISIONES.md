@@ -56,9 +56,9 @@ Por qué cada decisión de la etapa 2:
 - El archetype no genera front separado ni `render.yaml` de Static Site (SDD-012).
 
 ## Documentos
-- `diagrama/unidad-1-arquitectura.drawio|pdf|png`
+- `historial-arquitectura.pdf`: etapas, decisiones con pros y contras, desafios y soluciones (se regenera en cada etapa).
+- `diagrama/evolucion-3-capas.drawio|png` y `diagrama/infografia-evolucion.png` (fuente: `evolucion-3-capas.html`).
 - `starters-y-cobertura.pdf`: starters usados y qué le falta al ecosistema.
-- `resumen-unidad.pdf`: ventajas, desventajas y lecciones.
 
 ## Verificado y no verificado
 Verificado: 116 tests de la API con JaCoCo por capa, 95 tests del front (Vitest), 14 e2e de Playwright con front + API + PostgreSQL reales. No verificado: despliegue real en Render (rewrite del Static Site, latencia y arranque en frío), Grafana.
