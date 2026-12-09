@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Sin BASE_URL levanta la app en el puerto 8089 con el perfil local (datos en memoria, vacios en cada corrida).
+// Sin BASE_URL levanta la app en el puerto 8089 con el perfil local (PostgreSQL de compose.yml, que Spring Boot levanta solo).
 const externalUrl = process.env.BASE_URL;
 const baseURL = externalUrl || 'http://localhost:8089';
 // SLOW_MO=800 frena cada accion para poder mirarla (usar con --headed).
@@ -20,9 +20,9 @@ export default defineConfig({
         command: 'mvn -q spring-boot:run',
         cwd: '..',
         url: `${baseURL}/actuator/health`,
-        // La unidad no usa contenedores: sin esto el perfil local exige Docker para arrancar.
-        env: { PORT: '8089', SPRING_PROFILES_ACTIVE: 'local', SPRING_DOCKER_COMPOSE_ENABLED: 'false' },
+        // El perfil local necesita Docker: arranca el postgres de compose.yml.
+        env: { PORT: '8089', SPRING_PROFILES_ACTIVE: 'local' },
         reuseExistingServer: false,
-        timeout: 180_000,
+        timeout: 240_000,
       },
 });

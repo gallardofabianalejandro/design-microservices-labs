@@ -16,3 +16,34 @@ services:
         value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
       - key: WEB_PASSWORD
         generateValue: true
+      # Pool chico: la base free de Render admite pocas conexiones.
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_HOST
+        fromDatabase:
+          name: eshop-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: eshop-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: eshop-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: eshop-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: eshop-db
+          property: password
+
+# Base nueva para los labs. El plan free de Postgres en Render vence a los 30 dias: al vencer hay que
+# crear otra (o pasar a un plan pago) y la app recrea el esquema y el catalogo sola con Flyway.
+databases:
+  - name: eshop-db
+    plan: free
+    databaseName: eshop
+    user: eshop

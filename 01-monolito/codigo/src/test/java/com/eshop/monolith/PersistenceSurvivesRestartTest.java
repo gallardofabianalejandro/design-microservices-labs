@@ -1,0 +1,54 @@
+package com.eshop.monolith;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.eshop.monolith.domain.model.ShippingAddress;
+import com.eshop.monolith.domain.port.in.AddToCartUseCase;
+import com.eshop.monolith.domain.port.in.CheckoutUseCase;
+import com.eshop.monolith.domain.port.in.GetCartUseCase;
+import com.eshop.monolith.domain.port.in.ListOrdersUseCase;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+/** Reinicio real: se apaga la aplicacion, se levanta otra contra la misma base y los datos siguen ahi. */
+class PersistenceSurvivesRestartTest {
+
+    @Test
+    void data_whenApplicationRestarts_thenCartAndOrdersAreStillThere() {
+        try (var postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"))) {
+            postgres.start();
+            String[] args = {
+                "--spring.datasource.url=" + postgres.getJdbcUrl(),
+                "--spring.datasource.username=" + postgres.getUsername(),
+                "--spring.datasource.password=" + postgres.getPassword(),
+                "--spring.profiles.active=test",
+                "--spring.main.banner-mode=off",
+                "--server.port=0"
+            };
+
+            try (var first = new SpringApplicationBuilder(Application.class)
+                    .web(WebApplicationType.SERVLET)
+                    .run(args)) {
+                first.getBean(AddToCartUseCase.class).addToCart("swn", 8L);
+                first.getBean(AddToCartUseCase.class).addToCart("swn", 8L);
+                first.getBean(CheckoutUseCase.class)
+                        .checkout("swn", new ShippingAddress("Ana", "Perez", "ana@example.com", "Calle 1"));
+                first.getBean(AddToCartUseCase.class).addToCart("swn", 1L);
+            }
+
+            try (var second = new SpringApplicationBuilder(Application.class)
+                    .web(WebApplicationType.SERVLET)
+                    .run(args)) {
+                var cart = second.getBean(GetCartUseCase.class).getCart("swn");
+                var orders = second.getBean(ListOrdersUseCase.class).listOrders("swn");
+
+                assertThat(cart.items()).extracting("productId").containsExactly(1L);
+                assertThat(orders).hasSize(1);
+                assertThat(orders.getFirst().totalPrice()).isEqualByComparingTo("39.98");
+            }
+        }
+    }
+}

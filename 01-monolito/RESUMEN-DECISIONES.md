@@ -3,13 +3,13 @@
 Curso: Design Microservices Architecture with Patterns & Principles. Código en `codigo/` (Spring Boot 4.2 / Java 25), generado desde el archetype 2.5.1 del ecosistema, por capas.
 
 ## Qué hace
-Catálogo de 9 productos, carrito por usuario (swn), checkout con validación y lista de pedidos. Datos en memoria.
+Catálogo de 9 productos, carrito por usuario (swn), checkout con validación y lista de pedidos. Datos en PostgreSQL (JPA + Flyway); el carrito y los pedidos sobreviven a un reinicio.
 
 ## Equivalencias con el curso (.NET)
 | .NET | Acá |
 |---|---|
 | Blazor Server | Thymeleaf + htmx |
-| EF Core InMemory + DbContext | puertos de salida + adaptadores en memoria |
+| EF Core InMemory + DbContext | puertos de salida + adaptadores JPA (PostgreSQL) |
 | DataSeeder | constante en `InMemoryProductRepository` |
 | DataAnnotations | Bean Validation (`CheckoutRequest`) + validación en el dominio |
 | Aspire / ServiceDefaults | sin orquestador todavía; starters core, errors, observability |
@@ -28,7 +28,7 @@ Ver tabla completa en `resumen-unidad.pdf` (sección 2). Resumen:
 
 ## Límites conocidos
 - El checkout guarda el pedido y luego borra el carrito, sin atomicidad ni idempotencia: un doble envío del formulario puede crear dos pedidos del mismo carrito. Se corrige con la base de datos (unidad 2).
-- El carrito en memoria lee, modifica y guarda sin control de concurrencia: dos "agregar" simultáneos del mismo usuario pueden perder una unidad.
+- El carrito lee, modifica y guarda sin control de concurrencia: dos "agregar" simultáneos del mismo usuario pueden perder una unidad.
 - La cantidad de un ítem no tiene tope superior (solo se exige al menos 1).
 
 ## Documentos
