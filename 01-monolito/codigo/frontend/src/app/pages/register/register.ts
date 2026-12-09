@@ -45,7 +45,7 @@ export class Register {
     this.error.set(null);
     const { username, password } = this.form.getRawValue();
     this.auth.register(username, password).subscribe({
-      next: () => this.router.navigate(['/login']),
+      next: () => this.router.navigate(['/login'], { queryParams: { registered: '1' } }),
       error: (e: HttpErrorResponse) => {
         this.loading.set(false);
         this.error.set(this.messageFor(e.status));

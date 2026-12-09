@@ -1,6 +1,9 @@
 <section class="card card-auth">
   <h1>Ingresar</h1>
   <p class="muted" style="margin-top: 6px">Entrá con tu usuario para continuar.</p>
+  @if (justRegistered) {
+    <p role="status" class="notice" style="margin-top: 16px">Cuenta creada. Ingresá con tus datos.</p>
+  }
   <form [formGroup]="form" (ngSubmit)="submit()" class="stack" style="margin-top: 24px">
     <div>
       <label class="field" for="username">

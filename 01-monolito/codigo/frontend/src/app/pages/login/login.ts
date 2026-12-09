@@ -26,6 +26,7 @@ export class Login {
   });
   protected readonly error = signal<string | null>(null);
   protected readonly loading = signal(false);
+  protected readonly justRegistered = this.route.snapshot.queryParamMap.get('registered') === '1';
 
   protected fieldError(field: 'username' | 'password'): string | null {
     return fieldError(this.form.controls[field], FIELD_MESSAGES[field]);

@@ -16,6 +16,7 @@
   <section class="grid-cards" aria-label="Catálogo">
     @for (product of products(); track product.id) {
       <article class="card feature">
+        <img [src]="imageOf(product)" [alt]="product.name" width="320" height="200" loading="lazy" style="width: 100%; height: auto; border-radius: 8px" />
         <h3>{{ product.name }}</h3>
         <p class="muted">{{ product.description }}</p>
         <p><strong class="num">{{ product.currency }} {{ product.price }}</strong></p>
