@@ -1,19 +1,23 @@
 package com.eshop.monolith.application.usecase;
 
+import com.eshop.monolith.domain.exception.CartVersionMismatchException;
 import com.eshop.monolith.domain.exception.ProductNotFoundException;
 import com.eshop.monolith.domain.model.ShoppingCart;
-import com.eshop.monolith.domain.port.in.AddToCartUseCase;
-import com.eshop.monolith.domain.port.in.ChangeItemQuantityUseCase;
 import com.eshop.monolith.domain.port.in.GetCartUseCase;
 import com.eshop.monolith.domain.port.in.RemoveFromCartUseCase;
+import com.eshop.monolith.domain.port.in.SetCartItemQuantityUseCase;
 import com.eshop.monolith.domain.port.out.CartRepository;
 import com.eshop.monolith.domain.port.out.ProductRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/** Casos de uso del carrito. Las reglas viven en ShoppingCart; aca solo se orquesta y se guarda. */
+/**
+ * Casos de uso del carrito. Las reglas viven en ShoppingCart; aca se orquesta, se compara la version que leyo el cliente
+ * con la vigente (If-Match) y se guarda. La lectura y el guardado van en una transaccion: si otro proceso lo toco en el
+ * medio, el almacen lo detecta con el bloqueo optimista.
+ */
 @Service
-public class CartUseCaseImpl
-        implements GetCartUseCase, AddToCartUseCase, RemoveFromCartUseCase, ChangeItemQuantityUseCase {
+public class CartUseCaseImpl implements GetCartUseCase, SetCartItemQuantityUseCase, RemoveFromCartUseCase {
 
     private final ProductRepository products;
     private final CartRepository carts;
@@ -24,23 +28,31 @@ public class CartUseCaseImpl
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ShoppingCart getCart(String userName) {
         return carts.findByUserName(userName).orElseGet(() -> ShoppingCart.empty(userName));
     }
 
     @Override
-    public ShoppingCart addToCart(String userName, long productId) {
+    @Transactional
+    public ShoppingCart setQuantity(String userName, long productId, int quantity, long expectedVersion) {
         var product = products.findById(productId).orElseThrow(() -> new ProductNotFoundException(productId));
-        return carts.save(getCart(userName).addProduct(product));
+        var cart = currentCart(userName, expectedVersion);
+        return carts.save(cart.setQuantity(product, quantity));
     }
 
     @Override
-    public ShoppingCart removeFromCart(String userName, long productId) {
-        return carts.save(getCart(userName).removeProduct(productId));
+    @Transactional
+    public ShoppingCart removeFromCart(String userName, long productId, long expectedVersion) {
+        var cart = currentCart(userName, expectedVersion);
+        return carts.save(cart.removeProduct(productId));
     }
 
-    @Override
-    public ShoppingCart changeQuantity(String userName, long productId, int quantity) {
-        return carts.save(getCart(userName).changeQuantity(productId, quantity));
+    private ShoppingCart currentCart(String userName, long expectedVersion) {
+        var cart = carts.findByUserName(userName).orElseGet(() -> ShoppingCart.empty(userName));
+        if (cart.version() != expectedVersion) {
+            throw new CartVersionMismatchException(expectedVersion, cart.version());
+        }
+        return cart;
     }
 }

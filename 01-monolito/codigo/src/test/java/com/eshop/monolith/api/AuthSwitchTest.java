@@ -1,21 +1,9 @@
 package com.eshop.monolith.api;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import com.eshop.monolith.api.web.ShopController;
-import com.eshop.monolith.domain.model.ShoppingCart;
-import com.eshop.monolith.domain.port.in.ListProductsUseCase;
-import com.eshop.monolith.domain.port.in.GetCartUseCase;
-import com.eshop.monolith.domain.port.in.AddToCartUseCase;
-import com.eshop.monolith.domain.port.in.RemoveFromCartUseCase;
-import com.eshop.monolith.domain.port.in.ChangeItemQuantityUseCase;
-import com.eshop.monolith.domain.port.in.CheckoutUseCase;
-import com.eshop.monolith.domain.port.in.ListOrdersUseCase;
 import com.eshop.monolith.infrastructure.config.OpenSecurityConfig;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,39 +11,39 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Con app.auth.enabled=false no hay login y la tienda usa el usuario fijo del curso ("swn"). */
-@WebMvcTest(controllers = ShopController.class, properties = "app.auth.enabled=false")
-@Import(OpenSecurityConfig.class)
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Con app.auth.enabled=false la API responde sin credenciales ni CSRF. */
+@WebMvcTest(controllers = AuthSwitchTest.ProbeController.class, properties = "app.auth.enabled=false")
+@Import({OpenSecurityConfig.class, AuthSwitchTest.ProbeController.class})
 class AuthSwitchTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockitoBean
-    private ListProductsUseCase listProducts;
+    @RestController
+    static class ProbeController {
 
-    @MockitoBean
-    private GetCartUseCase getCart;
+        @GetMapping("/api/probe")
+        String read() {
+            return "ok";
+        }
 
-    @MockitoBean
-    private AddToCartUseCase addToCart;
-
-    @MockitoBean
-    private RemoveFromCartUseCase removeFromCart;
-
-    @MockitoBean
-    private ChangeItemQuantityUseCase changeQuantity;
-
-    @MockitoBean
-    private CheckoutUseCase checkout;
-
-    @MockitoBean
-    private ListOrdersUseCase listOrders;
+        @PostMapping("/api/probe")
+        String write() {
+            return "ok";
+        }
+    }
 
     @Test
-    void cart_whenLoginIsOff_thenAnswersWithoutCredentialsForTheFixedUser() throws Exception {
-        when(getCart.getCart("swn")).thenReturn(ShoppingCart.empty("swn"));
+    void read_whenLoginIsOff_thenAnswersWithoutCredentials() throws Exception {
+        mockMvc.perform(get("/api/probe")).andExpect(status().isOk());
+    }
 
-        mockMvc.perform(get("/cart")).andExpect(status().isOk()).andExpect(content().string(containsString("swn")));
+    @Test
+    void write_whenLoginIsOff_thenNeedsNeitherTokenNorCsrf() throws Exception {
+        mockMvc.perform(post("/api/probe")).andExpect(status().isOk());
     }
 }

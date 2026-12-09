@@ -3,6 +3,7 @@ package com.eshop.monolith.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,18 +13,26 @@ import com.eshop.monolith.application.usecase.CartUseCaseImpl;
 import com.eshop.monolith.application.usecase.CatalogUseCaseImpl;
 import com.eshop.monolith.application.usecase.CheckoutUseCaseImpl;
 import com.eshop.monolith.domain.exception.CartItemNotFoundException;
+import com.eshop.monolith.domain.exception.CartVersionMismatchException;
 import com.eshop.monolith.domain.exception.EmptyCartException;
+import com.eshop.monolith.domain.exception.IdempotencyKeyInProgressException;
+import com.eshop.monolith.domain.exception.IdempotencyKeyReusedException;
+import com.eshop.monolith.domain.exception.OrderNotFoundException;
 import com.eshop.monolith.domain.exception.ProductNotFoundException;
+import com.eshop.monolith.domain.model.IdempotentOrder;
 import com.eshop.monolith.domain.model.Order;
+import com.eshop.monolith.domain.model.Paged;
 import com.eshop.monolith.domain.model.Product;
 import com.eshop.monolith.domain.model.ShippingAddress;
 import com.eshop.monolith.domain.model.ShoppingCart;
 import com.eshop.monolith.domain.port.out.CartRepository;
+import com.eshop.monolith.domain.port.out.IdempotencyGuard;
 import com.eshop.monolith.domain.port.out.OrderRepository;
 import com.eshop.monolith.domain.port.out.ProductRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Unit puro: los puertos de salida se mockean, sin Spring. */
@@ -31,99 +40,168 @@ class UseCasesTest {
 
     private static final Product LANTERN = new Product(1L, "Camping Lantern", "desc", new BigDecimal("19.99"), "p8.png");
     private static final ShippingAddress ADDRESS = new ShippingAddress("Ana", "Perez", "ana@example.com", "Calle 1");
+    private static final ShippingAddress OTHER = new ShippingAddress("Ana", "Perez", "ana@example.com", "Calle 2");
+    private static final String KEY = "6f1c2c1e-0a54-4a5e-9f3a-0d5d6f8f9a11";
 
     private final ProductRepository products = mock(ProductRepository.class);
     private final CartRepository carts = mock(CartRepository.class);
     private final OrderRepository orders = mock(OrderRepository.class);
+    private final IdempotencyGuard guard = mock(IdempotencyGuard.class);
     private final CartUseCaseImpl cartUseCase = new CartUseCaseImpl(products, carts);
-    private final CheckoutUseCaseImpl checkoutUseCase = new CheckoutUseCaseImpl(carts, orders);
+    private final CheckoutUseCaseImpl checkoutUseCase = new CheckoutUseCaseImpl(carts, orders, guard);
 
-    @Test
-    void listProducts_whenCalled_thenDelegatesToRepository() {
-        when(products.findAll()).thenReturn(List.of(LANTERN));
-
-        assertThat(new CatalogUseCaseImpl(products).listProducts()).containsExactly(LANTERN);
+    private static ShoppingCart cartWithLantern(long version) {
+        return new ShoppingCart("swn", ShoppingCart.empty("swn").addProduct(LANTERN).items(), version);
     }
 
     @Test
-    void getCart_whenNothingStored_thenReturnsEmptyCartWithoutSavingIt() {
+    void listProducts_whenCalled_thenDelegatesToRepository() {
+        var page = new Paged<>(List.of(LANTERN), 0, 20, 1);
+        when(products.findAll(0, 20)).thenReturn(page);
+
+        assertThat(new CatalogUseCaseImpl(products).listProducts(0, 20)).isEqualTo(page);
+    }
+
+    @Test
+    void getCart_whenNothingStored_thenReturnsEmptyCartVersionZeroWithoutSaving() {
         when(carts.findByUserName("swn")).thenReturn(Optional.empty());
 
         var cart = cartUseCase.getCart("swn");
 
         assertThat(cart.isEmpty()).isTrue();
+        assertThat(cart.version()).isZero();
         verify(carts, never()).save(any());
     }
 
     @Test
-    void addToCart_whenProductExists_thenSavesCartWithTheItem() {
+    void setQuantity_whenVersionMatches_thenSavesCartWithTheQuantity() {
         when(products.findById(1L)).thenReturn(Optional.of(LANTERN));
         when(carts.findByUserName("swn")).thenReturn(Optional.empty());
         when(carts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        var cart = cartUseCase.addToCart("swn", 1L);
+        var cart = cartUseCase.setQuantity("swn", 1L, 3, 0);
 
-        assertThat(cart.items()).hasSize(1);
+        assertThat(cart.items().getFirst().quantity()).isEqualTo(3);
         verify(carts).save(cart);
     }
 
     @Test
-    void addToCart_whenProductDoesNotExist_thenThrowsAndDoesNotSave() {
+    void setQuantity_whenVersionIsStale_thenThrowsAndDoesNotSave() {
+        when(products.findById(1L)).thenReturn(Optional.of(LANTERN));
+        when(carts.findByUserName("swn")).thenReturn(Optional.of(cartWithLantern(2)));
+
+        assertThatThrownBy(() -> cartUseCase.setQuantity("swn", 1L, 3, 1))
+                .isInstanceOf(CartVersionMismatchException.class);
+        verify(carts, never()).save(any());
+    }
+
+    @Test
+    void setQuantity_whenProductDoesNotExist_thenThrowsAndDoesNotSave() {
         when(products.findById(9L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cartUseCase.addToCart("swn", 9L)).isInstanceOf(ProductNotFoundException.class);
+        assertThatThrownBy(() -> cartUseCase.setQuantity("swn", 9L, 1, 0)).isInstanceOf(ProductNotFoundException.class);
         verify(carts, never()).save(any());
     }
 
     @Test
     void removeFromCart_whenItemInCart_thenSavesCartWithoutIt() {
-        when(carts.findByUserName("swn")).thenReturn(Optional.of(ShoppingCart.empty("swn").addProduct(LANTERN)));
+        when(carts.findByUserName("swn")).thenReturn(Optional.of(cartWithLantern(1)));
         when(carts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThat(cartUseCase.removeFromCart("swn", 1L).isEmpty()).isTrue();
+        assertThat(cartUseCase.removeFromCart("swn", 1L, 1).isEmpty()).isTrue();
     }
 
     @Test
     void removeFromCart_whenItemMissing_thenThrows() {
         when(carts.findByUserName("swn")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cartUseCase.removeFromCart("swn", 1L)).isInstanceOf(CartItemNotFoundException.class);
+        assertThatThrownBy(() -> cartUseCase.removeFromCart("swn", 1L, 0))
+                .isInstanceOf(CartItemNotFoundException.class);
     }
 
     @Test
-    void changeQuantity_whenItemInCart_thenSavesNewQuantity() {
-        when(carts.findByUserName("swn")).thenReturn(Optional.of(ShoppingCart.empty("swn").addProduct(LANTERN)));
-        when(carts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    void removeFromCart_whenVersionIsStale_thenThrows() {
+        when(carts.findByUserName("swn")).thenReturn(Optional.of(cartWithLantern(3)));
 
-        assertThat(cartUseCase.changeQuantity("swn", 1L, 4).items().getFirst().quantity()).isEqualTo(4);
+        assertThatThrownBy(() -> cartUseCase.removeFromCart("swn", 1L, 2))
+                .isInstanceOf(CartVersionMismatchException.class);
     }
 
     @Test
-    void checkout_whenCartHasItems_thenSavesOrderAndDeletesCart() {
-        when(carts.findByUserName("swn")).thenReturn(Optional.of(ShoppingCart.empty("swn").addProduct(LANTERN)));
-        when(orders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    void checkout_whenFirstTimeWithItems_thenSavesOrderDeletesCartAndCompletesKey() {
+        when(guard.tryAcquire(anyString())).thenReturn(true);
+        when(carts.findByUserName("swn")).thenReturn(Optional.of(cartWithLantern(1)));
+        when(orders.save(any(), anyString(), anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        var order = checkoutUseCase.checkout("swn", ADDRESS);
+        var result = checkoutUseCase.checkout("swn", ADDRESS, KEY);
 
-        assertThat(order.totalPrice()).isEqualByComparingTo("19.99");
-        verify(orders).save(order);
+        assertThat(result.replayed()).isFalse();
+        assertThat(result.order().totalPrice()).isEqualByComparingTo("19.99");
         verify(carts).deleteByUserName("swn");
+        verify(guard).complete("swn:checkout:" + KEY);
     }
 
     @Test
     void checkout_whenNoCart_thenThrowsAndKeepsEverythingUntouched() {
+        when(guard.tryAcquire(anyString())).thenReturn(true);
         when(carts.findByUserName("swn")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS)).isInstanceOf(EmptyCartException.class);
-        verify(orders, never()).save(any());
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(EmptyCartException.class);
+        verify(orders, never()).save(any(), anyString(), anyString());
         verify(carts, never()).deleteByUserName(any());
     }
 
     @Test
-    void listOrders_whenCalled_thenReturnsTheUserOrders() {
-        var order = Order.place(ShoppingCart.empty("swn").addProduct(LANTERN), ADDRESS);
-        when(orders.findByUserName("swn")).thenReturn(List.of(order));
+    void checkout_whenKeyAlreadyUsedWithSameAddress_thenReplaysTheExistingOrder() {
+        var existing = Order.place(cartWithLantern(1), ADDRESS);
+        var captured = new String[1];
+        when(guard.tryAcquire(anyString())).thenReturn(true).thenReturn(false);
+        when(carts.findByUserName("swn")).thenReturn(Optional.of(cartWithLantern(1)));
+        when(orders.save(any(), anyString(), anyString())).thenAnswer(invocation -> {
+            captured[0] = invocation.getArgument(2);
+            return existing;
+        });
+        checkoutUseCase.checkout("swn", ADDRESS, KEY);
+        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(new IdempotentOrder(existing, captured[0])));
 
-        assertThat(checkoutUseCase.listOrders("swn")).containsExactly(order);
+        var replay = checkoutUseCase.checkout("swn", ADDRESS, KEY);
+
+        assertThat(replay.replayed()).isTrue();
+        assertThat(replay.order()).isEqualTo(existing);
+    }
+
+    @Test
+    void checkout_whenKeyReusedWithDifferentAddress_thenThrows() {
+        var existing = Order.place(cartWithLantern(1), ADDRESS);
+        when(guard.tryAcquire(anyString())).thenReturn(false);
+        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(new IdempotentOrder(existing, "otra-huella")));
+
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", OTHER, KEY))
+                .isInstanceOf(IdempotencyKeyReusedException.class);
+    }
+
+    @Test
+    void checkout_whenKeyTakenButNoOrderYet_thenReportsInProgress() {
+        when(guard.tryAcquire(anyString())).thenReturn(false);
+        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY))
+                .isInstanceOf(IdempotencyKeyInProgressException.class);
+    }
+
+    @Test
+    void listOrders_whenCalled_thenReturnsTheUserPage() {
+        var page = new Paged<>(List.of(Order.place(cartWithLantern(1), ADDRESS)), 0, 20, 1);
+        when(orders.findByUserName("swn", 0, 20)).thenReturn(page);
+
+        assertThat(checkoutUseCase.listOrders("swn", 0, 20)).isEqualTo(page);
+    }
+
+    @Test
+    void getOrder_whenNotTheUsers_thenThrowsNotFound() {
+        var id = UUID.randomUUID();
+        when(orders.findByIdAndUserName(id, "swn")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> checkoutUseCase.getOrder("swn", id)).isInstanceOf(OrderNotFoundException.class);
     }
 }

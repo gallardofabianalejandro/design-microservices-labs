@@ -1,9 +1,10 @@
 package com.eshop.monolith.domain.port.in;
 
 import com.eshop.monolith.domain.model.Order;
-import java.util.List;
+import com.eshop.monolith.domain.model.Paged;
 
 public interface ListOrdersUseCase {
 
-    List<Order> listOrders(String userName);
+    /** Pedidos del usuario, el mas reciente primero. */
+    Paged<Order> listOrders(String userName, int page, int size);
 }

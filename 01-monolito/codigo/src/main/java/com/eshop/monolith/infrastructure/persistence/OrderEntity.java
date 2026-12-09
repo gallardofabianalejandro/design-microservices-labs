@@ -1,16 +1,26 @@
 package com.eshop.monolith.infrastructure.persistence;
 
 import com.eshop.monolith.domain.model.Order;
+import com.eshop.monolith.domain.model.OrderStatus;
 import com.eshop.monolith.domain.model.ShippingAddress;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
-/** Pedido confirmado (tabla shop_order: "order" es palabra reservada en SQL). */
+/** Pedido confirmado (tabla shop_order: "order" es palabra reservada en SQL) con sus lineas en order_item. */
 @Entity
 @Table(name = "shop_order")
 public class OrderEntity {
@@ -39,9 +49,24 @@ public class OrderEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OrderStatus status;
+
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "request_hash", length = 64)
+    private String requestHash;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "order_item", joinColumns = @JoinColumn(name = "order_id"))
+    @OrderColumn(name = "position")
+    private List<CartItemEmbeddable> items = new ArrayList<>();
+
     protected OrderEntity() {}
 
-    static OrderEntity from(Order order) {
+    static OrderEntity from(Order order, String idempotencyKey, String requestHash) {
         var entity = new OrderEntity();
         entity.id = order.id();
         entity.userName = order.userName();
@@ -50,11 +75,26 @@ public class OrderEntity {
         entity.lastName = order.address().lastName();
         entity.emailAddress = order.address().emailAddress();
         entity.addressLine = order.address().addressLine();
-        entity.createdAt = Instant.now();
+        entity.createdAt = order.createdAt();
+        entity.status = order.status();
+        entity.idempotencyKey = idempotencyKey;
+        entity.requestHash = requestHash;
+        order.items().stream().map(CartItemEmbeddable::from).forEach(entity.items::add);
         return entity;
     }
 
+    String requestHash() {
+        return requestHash;
+    }
+
     Order toDomain() {
-        return new Order(id, userName, totalPrice, new ShippingAddress(firstName, lastName, emailAddress, addressLine));
+        return new Order(
+                id,
+                userName,
+                items.stream().map(CartItemEmbeddable::toDomain).toList(),
+                totalPrice,
+                new ShippingAddress(firstName, lastName, emailAddress, addressLine),
+                createdAt,
+                status);
     }
 }

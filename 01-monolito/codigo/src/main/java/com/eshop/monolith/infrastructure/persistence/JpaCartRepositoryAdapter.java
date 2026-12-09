@@ -1,12 +1,15 @@
 package com.eshop.monolith.infrastructure.persistence;
 
+import com.eshop.monolith.domain.exception.CartConcurrentModificationException;
 import com.eshop.monolith.domain.model.ShoppingCart;
 import com.eshop.monolith.domain.port.out.CartRepository;
 import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Carrito por usuario en PostgreSQL: sobrevive a un reinicio del servidor. */
+/** Carrito por usuario en PostgreSQL con bloqueo optimista: sobrevive a un reinicio y no pierde cambios concurrentes. */
 @Repository
 public class JpaCartRepositoryAdapter implements CartRepository {
 
@@ -25,13 +28,18 @@ public class JpaCartRepositoryAdapter implements CartRepository {
     @Override
     @Transactional
     public ShoppingCart save(ShoppingCart cart) {
-        var entity = jpa.findById(cart.userName())
-                .map(existing -> {
-                    existing.apply(cart);
-                    return existing;
-                })
-                .orElseGet(() -> CartEntity.from(cart));
-        return jpa.saveAndFlush(entity).toDomain();
+        try {
+            if (cart.version() == 0) {
+                return jpa.saveAndFlush(CartEntity.from(cart)).toDomain();
+            }
+            var entity = jpa.findById(cart.userName())
+                    .filter(existing -> existing.domainVersion() == cart.version())
+                    .orElseThrow(() -> new CartConcurrentModificationException(cart.userName()));
+            entity.apply(cart);
+            return jpa.saveAndFlush(entity).toDomain();
+        } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
+            throw new CartConcurrentModificationException(cart.userName());
+        }
     }
 
     @Override

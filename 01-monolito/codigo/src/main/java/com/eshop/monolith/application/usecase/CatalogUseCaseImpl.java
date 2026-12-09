@@ -1,10 +1,11 @@
 package com.eshop.monolith.application.usecase;
 
+import com.eshop.monolith.domain.model.Paged;
 import com.eshop.monolith.domain.model.Product;
 import com.eshop.monolith.domain.port.in.ListProductsUseCase;
 import com.eshop.monolith.domain.port.out.ProductRepository;
-import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CatalogUseCaseImpl implements ListProductsUseCase {
@@ -16,7 +17,8 @@ public class CatalogUseCaseImpl implements ListProductsUseCase {
     }
 
     @Override
-    public List<Product> listProducts() {
-        return products.findAll();
+    @Transactional(readOnly = true)
+    public Paged<Product> listProducts(int page, int size) {
+        return products.findAll(page, size);
     }
 }

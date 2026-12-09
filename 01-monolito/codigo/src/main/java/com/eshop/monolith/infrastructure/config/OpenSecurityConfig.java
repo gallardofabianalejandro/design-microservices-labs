@@ -1,5 +1,8 @@
 package com.eshop.monolith.infrastructure.config;
 
+import com.nacionservicios.emv.jwt.filter.JwtAuthFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,5 +32,17 @@ public class OpenSecurityConfig {
         return username -> {
             throw new UsernameNotFoundException("El login esta apagado (app.auth.enabled=false)");
         };
+    }
+
+    /** El filtro JWT no debe correr como filtro de servlet suelto: con el login apagado no hay cadena que lo use. */
+    @Bean
+    FilterRegistrationBean<JwtAuthFilter> jwtAuthFilterRegistration(ObjectProvider<JwtAuthFilter> filter) {
+        var registration = new FilterRegistrationBean<JwtAuthFilter>();
+        var existing = filter.getIfAvailable();
+        if (existing != null) {
+            registration.setFilter(existing);
+        }
+        registration.setEnabled(false);
+        return registration;
     }
 }
