@@ -9,6 +9,8 @@ import com.eshop.monolith.domain.port.out.CartRepository;
 import com.eshop.monolith.domain.port.out.OrderRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CheckoutUseCaseImpl implements CheckoutUseCase, ListOrdersUseCase {
@@ -22,6 +24,7 @@ public class CheckoutUseCaseImpl implements CheckoutUseCase, ListOrdersUseCase {
     }
 
     @Override
+    @Transactional
     public Order checkout(String userName, ShippingAddress address) {
         var cart = carts.findByUserName(userName).orElseThrow(() -> new EmptyCartException(userName));
         var order = orders.save(Order.place(cart, address));

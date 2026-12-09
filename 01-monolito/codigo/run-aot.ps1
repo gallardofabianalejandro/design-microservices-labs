@@ -9,7 +9,6 @@ $dir = 'target/aot'
 $jar = 'eshop-monolith-0.1.0-SNAPSHOT.jar'
 $jvm = @('-XX:TieredStopAtLevel=1')   # menos CPU al arrancar; entrenamiento y ejecución usan los mismos flags
 $env:SPRING_PROFILES_ACTIVE = 'local'
-$env:SPRING_DOCKER_COMPOSE_ENABLED = 'false'
 $env:PORT = "$Port"
 
 $sources = Get-ChildItem -Recurse -File src, pom.xml | Sort-Object LastWriteTime | Select-Object -Last 1

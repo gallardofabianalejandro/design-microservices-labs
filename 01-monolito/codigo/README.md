@@ -9,12 +9,12 @@ Generado por `microservice-hexagonal-archetype` sobre `platform-parent` +
 src/main/java/com.eshop.monolith
   domain/{model,port/in,port/out,exception}   Product, ShoppingCart, CartItem, Order, ShippingAddress; sin Lombok ni Spring
   application/usecase                          Catalog, Cart y Checkout (implementan los puertos de entrada)
-  infrastructure/persistence                   adaptadores en memoria (catalogo con 9 productos, carritos, pedidos)
+  infrastructure/persistence                   adaptadores JPA sobre PostgreSQL (catalogo con 9 productos, carritos, pedidos); esquema y catalogo por Flyway
   api/{web,request}                            ShopController (paginas Thymeleaf + htmx), CheckoutRequest y api/response (DTOs de vista)
 ```
 
 Unidad 1 del curso "Design Microservices Architecture with Patterns & Principles": monolito de una sola app, datos en
-memoria (se pierden al reiniciar). Paginas: `/products`, `/cart`, `/checkout`, `/orders`. Usuario del curso: `swn`
+PostgreSQL (sobreviven a un reinicio del servidor). Paginas: `/products`, `/cart`, `/checkout`, `/orders`. Usuario del curso: `swn`
 (`WEB_USERNAME`; con `AUTH_ENABLED=false` no hay login y todo el trafico es de `swn`). Las decisiones estan en
 `../RESUMEN-DECISIONES.md`.
 
@@ -127,7 +127,7 @@ Orden: arrancar el servicio (perfil `local`), correr registro y login, despues e
 
 ## Pruebas de punta a punta (Playwright)
 
-Recorren la tienda en un navegador: login, catalogo, carrito, checkout, pedido y mis pedidos (9 casos). Levantan la app solas en el puerto 8089, sin Docker. No forman parte de `mvn verify`.
+Recorren la tienda en un navegador: login, catalogo, carrito, checkout, pedido y mis pedidos (9 casos). Levantan la app solas en el puerto 8089 con el perfil local, asi que Docker Desktop tiene que estar corriendo (la app levanta el postgres de `compose.yml`). No forman parte de `mvn verify`.
 
 ```powershell
 cd e2e
@@ -144,7 +144,7 @@ Usar los scripts de `npm run`: `npx` falla en esta ruta porque tiene un `&`.
 
 ## Arrancar desde el IDE
 
-Perfil activo `local` y variable `SPRING_DOCKER_COMPOSE_ENABLED=false` (si no, el perfil local exige Docker). Usuario `swn`, contraseña `admin`.
+Perfil activo `local` con Docker corriendo (el postgres de `compose.yml` arranca solo). Usuario `swn`, contraseña `admin`.
 
 ## Arrancar con AOT cache (Java 25)
 
@@ -156,3 +156,15 @@ Perfil activo `local` y variable `SPRING_DOCKER_COMPOSE_ENABLED=false` (si no, e
 
 La primera vez (o si cambió el código) empaqueta y entrena la caché; las siguientes arrancan directo. No sirve para el botón Run del IDE, que usa carpetas de clases.
 Medido en la máquina de desarrollo (mediana de 5, con ruido): sin nada 12,2 s, 36 s de CPU y 207 MB; con AOT más C1 4,6 s, 7,8 s de CPU y 191 MB.
+
+## Desplegar en Render (con base de datos)
+
+`render.yaml` crea dos recursos: el web service `eshop-monolith` (imagen de Docker Hub) y la base `eshop-db` (PostgreSQL free, vence a los 30 dias). El esquema y los 9 productos los crea Flyway al arrancar.
+
+1. Publicar la imagen: `docker login` y `task push_image` (sube `gallardofabian/eshop-monolith:0.1.0-SNAPSHOT` y `latest`; el repositorio tiene que ser publico en Docker Hub).
+2. En Render: **New > Blueprint**, elegir el repo `design-microservices-labs` y la ruta `01-monolito/codigo/render.yaml`. Render crea la base y el servicio y conecta `DB_*` solo.
+3. Esperar el primer deploy (la JVM en el plan free tarda 2 a 4 minutos) y abrir la URL `https://eshop-monolith-xxxx.onrender.com`.
+4. Usuario `swn`; la contrasena la genera Render: servicio > Environment > `WEB_PASSWORD`.
+5. Para una version nueva: `task push_image` y en Render **Manual Deploy > Deploy latest reference**.
+
+Cuando la base free venza: crear otra en Render (o pasar a un plan pago) y apuntar el servicio a ella; Flyway recrea todo.
