@@ -5,6 +5,7 @@ import { AuthService } from '../../services/auth.service';
 import { CartService } from '../../services/cart.service';
 import { CatalogService } from '../../services/catalog.service';
 import { messageOf } from '../../services/problem';
+import { productImage } from '../../services/product-image';
 
 @Component({
   selector: 'app-products',
@@ -38,6 +39,10 @@ export class Products implements OnInit {
       },
       error: () => this.loading.set(false),
     });
+  }
+
+  protected imageOf(product: Product): string {
+    return productImage(product);
   }
 
   protected quantityInCart(productId: number): number {
