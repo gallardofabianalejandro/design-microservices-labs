@@ -12,6 +12,7 @@ import com.eshop.monolith.identity.domain.model.AppUser;
 import com.eshop.monolith.identity.domain.model.Role;
 import com.eshop.monolith.identity.domain.port.in.RegisterUserUseCase;
 import com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig;
+import com.eshop.monolith.shared.api.rest.ProblemFactory;
 import com.nacionservicios.emv.jwt.autoconfigure.JwtAutoConfiguration;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.infra.jwt.secret=test-only-secret-test-only-secret-0123456789",
     "app.auth.registration-enabled=true"
 })
-@Import(JwtSecurityConfig.class)
+@Import({JwtSecurityConfig.class, ProblemFactory.class})
 @ImportAutoConfiguration(JwtAutoConfiguration.class)
 class RegistrationApiTest {
 

@@ -15,7 +15,7 @@ Catálogo de 9 productos, carrito por usuario, checkout con validación y lista 
 Por qué cada decisión de la etapa 2:
 - **Front separado (SPA estática)**: se despliega y escala solo, cuesta casi nada y se puede reemplazar sin tocar la API. Angular sobre React por convención del ecosistema (el archetype ya lo trae: formularios, router e inyección de dependencias incluidos).
 - **Contrato primero (`openapi/openapi.yaml`)**: el front y la API se ponen de acuerdo en un documento, y un test falla si el código expone operaciones distintas.
-- **Rewrite de `/api/*` en el Static Site (mismo origen)**: la cookie de refresh es `SameSite=Strict` y `onrender.com` está en la Public Suffix List, así que un front y una API en subdominios distintos no la comparten. Con el rewrite el navegador ve un solo origen y no hace falta CORS. Pendiente de medir en Render real (latencia extra del proxy; alternativa documentada: CORS + cookie con `SameSite=None`).
+- **Rewrite de `/api/*` en el Static Site (mismo origen)**: la cookie de refresh es `SameSite=Strict` y `onrender.com` está en la Public Suffix List, así que un front y una API en subdominios distintos no la comparten. Con el rewrite el navegador ve un solo origen y no hace falta CORS. Latencia extra del proxy sin medir; alternativa documentada: CORS + cookie con `SameSite=None`.
 - **JWT en memoria + refresh en cookie HttpOnly**: un XSS no puede leer el token; el reload no pierde la sesión.
 - **El usuario sale siempre del token** (nunca de la URL ni del cuerpo): un pedido ajeno devuelve 404, no 403, para no revelar que existe.
 - **ETag/If-Match obligatorio en el carrito (`@Version`)**: dos pestañas o dispositivos ya no se pisan en silencio: 428 sin el header, 412 si está viejo, 409 si chocan en el mismo instante. El front recarga el estado vigente y avisa.
@@ -24,6 +24,12 @@ Por qué cada decisión de la etapa 2:
 - **Errores RFC 9457 con `errorCode` estable**: el front decide qué mostrar por código, no por texto.
 - **Montos como string decimal** y **paginación con tope (100)**: sin pérdida de precisión ni respuestas sin límite.
 - **El pedido guarda las líneas** con nombre y precio del momento de la compra.
+
+## Etapa 3: monolito modular, cache y escalado
+- **Módulos** catalog, basket, ordering, identity y shared; se hablan solo por `domain.model` y `domain.port.in`.
+- **Un schema por módulo** (migración V5). `idempotency_keys` queda en `public` hasta publicar el starter con tabla configurable.
+- **Cache en la capa application**; si Redis cae se lee de la base y la salud sigue `UP`.
+- **Escalado** probado en local con `compose.scale.yml` (2 instancias tras nginx). En Render exige plan pago.
 
 ## Equivalencias con el curso (.NET)
 | .NET | Acá |
@@ -61,4 +67,4 @@ Por qué cada decisión de la etapa 2:
 - `starters-y-cobertura.pdf`: starters usados y qué le falta al ecosistema.
 
 ## Verificado y no verificado
-Verificado: 116 tests de la API con JaCoCo por capa, 95 tests del front (Vitest), 14 e2e de Playwright con front + API + PostgreSQL reales. No verificado: despliegue real en Render (rewrite del Static Site, latencia y arranque en frío), Grafana.
+Verificado (2026-12-09): 124 tests de la API (PostgreSQL y Redis reales), 14 e2e de Playwright y compose con 2 instancias. La etapa 2 se probó a mano en Render. No verificado: etapa 3 desplegada en Render, latencia del rewrite y arranque en frío, Grafana.

@@ -63,7 +63,7 @@ class AuthFlowIntegrationTest {
                         .content(credentials("audit-user", "s3cret-pass")))
                 .andExpect(status().isCreated());
 
-        var row = jdbc.queryForMap("select created_by, created_date from app_user where username = 'audit-user'");
+        var row = jdbc.queryForMap("select created_by, created_date from identity.app_user where username = 'audit-user'");
 
         assertThat(row.get("created_by")).isNotNull();
         assertThat(row.get("created_date")).isNotNull();

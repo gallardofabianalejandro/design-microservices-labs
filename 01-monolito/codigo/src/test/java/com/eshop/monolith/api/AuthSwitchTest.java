@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eshop.monolith.identity.infrastructure.config.OpenSecurityConfig;
+import com.eshop.monolith.shared.api.rest.ProblemFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Con app.auth.enabled=false la API responde sin credenciales ni CSRF. */
 @WebMvcTest(controllers = AuthSwitchTest.ProbeController.class, properties = "app.auth.enabled=false")
-@Import({OpenSecurityConfig.class, AuthSwitchTest.ProbeController.class})
+@Import({OpenSecurityConfig.class, ProblemFactory.class, AuthSwitchTest.ProbeController.class})
 class AuthSwitchTest {
 
     @Autowired
