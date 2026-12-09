@@ -96,6 +96,26 @@ class ShoppingCartTest {
     }
 
     @Test
+    void setQuantity_whenProductNotInCart_thenAddsLineWithThatQuantity() {
+        var cart = ShoppingCart.empty("swn").setQuantity(LANTERN, 4);
+
+        assertThat(cart.items().getFirst().quantity()).isEqualTo(4);
+    }
+
+    @Test
+    void setQuantity_whenRepeated_thenIsIdempotent() {
+        var once = ShoppingCart.empty("swn").setQuantity(LANTERN, 2);
+
+        assertThat(once.setQuantity(LANTERN, 2)).isEqualTo(once);
+    }
+
+    @Test
+    void constructor_whenVersionIsNegative_thenThrows() {
+        assertThatThrownBy(() -> new ShoppingCart("swn", java.util.List.of(), -1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void constructor_whenUserNameIsBlank_thenThrows() {
         assertThatThrownBy(() -> ShoppingCart.empty(" ")).isInstanceOf(IllegalArgumentException.class);
     }

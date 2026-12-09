@@ -33,8 +33,6 @@ spring:
   flyway:
     clean-disabled: true
     validate-on-migrate: true
-  thymeleaf:
-    cache: true
 
 server:
   port: ${PORT:8080}
@@ -97,12 +95,15 @@ management:
         enabled: ${OBSERVABILITY_ENABLED:false}
 
 app:
-  web:
-    username: ${WEB_USERNAME:swn}
-    password: ${WEB_PASSWORD}
   auth:
     enabled: ${AUTH_ENABLED:true}
+    secure-cookie: true
+    registration-enabled: ${APP_AUTH_REGISTRATION_ENABLED:false}
   infra:
+    security:
+      mode: jwt
+    jwt:
+      secret: ${JWT_SECRET}
     core:
       enabled: true
     errors:
@@ -119,8 +120,6 @@ spring:
   docker:
     compose:
       enabled: true
-  thymeleaf:
-    cache: false
 
 management:
   endpoints:
@@ -132,9 +131,12 @@ management:
       show-details: always
 
 app:
-  web:
-    password: admin
+  auth:
+    secure-cookie: false
+    registration-enabled: true
   infra:
+    jwt:
+      secret: local-dev-only-secret-not-for-production-0123456789
     errors:
       include-stack-trace: true
 

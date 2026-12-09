@@ -107,7 +107,7 @@ class ArchitectureTest {
         Taikai.builder()
                 .namespace("com.eshop.monolith")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
-                .excludeClasses("com.eshop.monolith.infrastructure.config.WebSecurityConfig")
+                .excludeClasses("com.eshop.monolith.infrastructure.config.JwtSecurityConfig")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
                 .excludeClasses("com.eshop.monolith.infrastructure.config.OpenSecurityConfig")
                 .java(java -> java.noUsageOfDeprecatedAPIs()

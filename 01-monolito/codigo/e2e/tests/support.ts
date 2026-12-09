@@ -1,40 +1,54 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
-export const USER = process.env.E2E_USER || 'swn';
-export const PASSWORD = process.env.E2E_PASSWORD || 'admin';
+export const PASSWORD = 's3cret-pass';
 
-export async function login(page: Page) {
+export function newUser(): string {
+  return `e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Crea la cuenta por API (rapido) e inicia sesion por la pantalla de login, como lo haria una persona. */
+export async function registerAndLogin(page: Page): Promise<string> {
+  const username = newUser();
+  const created = await page.request.post('/api/auth/register', { data: { username, password: PASSWORD } });
+  expect(created.status()).toBe(201);
+  await login(page, username);
+  return username;
+}
+
+export async function login(page: Page, username: string, password = PASSWORD): Promise<void> {
   await page.goto('/login');
-  await page.getByLabel('Usuario').fill(USER);
-  await page.getByLabel('Contraseña').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).not.toHaveURL(/\/login/);
+  await page.getByLabel('Usuario').fill(username);
+  await page.getByLabel('Contraseña').fill(password);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
 }
 
-/** El carrito vive en el servidor: cada prueba arranca vaciandolo. */
-export async function emptyCart(page: Page) {
-  await page.goto('/cart');
-  const remove = page.getByRole('button', { name: 'Quitar' });
-  for (let pending = await remove.count(); pending > 0; pending--) {
-    await remove.first().click();
-    await expect(remove).toHaveCount(pending - 1);
-  }
+export function productCards(page: Page): Locator {
+  return page.locator('main article.feature');
 }
 
-export const productRows = (page: Page) => page.locator('main table tbody tr');
+export const toCents = (text: string): number => Math.round(Number(text.replace(/[^0-9.]/g, '')) * 100);
 
-export const toCents = (text: string) => Math.round(Number(text.replace(/[^0-9.,]/g, '').replace(',', '.')) * 100);
-
-/** Agrega el producto de esa posicion del catalogo y devuelve su nombre y precio. */
-export async function addProduct(page: Page, index: number) {
-  await page.goto('/products');
-  const row = productRows(page).nth(index);
-  const name = (await row.locator('td').nth(1).innerText()).trim();
-  const cents = toCents(await row.locator('td').nth(3).innerText());
-  await row.getByRole('button', { name: 'Agregar al carrito' }).click();
-  await expect(page.locator('#notice')).toContainText('Producto agregado al carrito');
+/** Agrega el producto n-esimo del catalogo y espera a que el carrito del navbar lo refleje. */
+export async function addProduct(page: Page, index: number): Promise<{ name: string; cents: number }> {
+  await page.goto('/');
+  const card = productCards(page).nth(index);
+  await expect(card).toBeVisible();
+  const name = (await card.locator('h3').innerText()).trim();
+  const cents = toCents(await card.locator('strong').innerText());
+  const before = await cartCount(page);
+  await card.getByRole('button', { name: /Agregar/ }).click();
+  await expect(page.getByRole('link', { name: /^Carrito/ })).toHaveText(`Carrito (${before + 1})`);
   return { name, cents };
 }
 
-export const cartRow = (page: Page, name: string) => productRows(page).filter({ hasText: name });
-export const cartTotal = async (page: Page) => toCents(await page.locator('main table tfoot td').last().innerText());
+export async function cartCount(page: Page): Promise<number> {
+  const text = await page.getByRole('link', { name: /^Carrito/ }).innerText();
+  return Number(/\((\d+)\)/.exec(text)?.[1] ?? 0);
+}
+
+export const cartRow = (page: Page, name: string): Locator => page.locator('main table tbody tr').filter({ hasText: name });
+
+export async function cartTotal(page: Page): Promise<number> {
+  return toCents((await page.getByText(/^Total:/).first().innerText()).replace('Total:', ''));
+}

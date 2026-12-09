@@ -49,10 +49,23 @@ class JpaRepositoriesTest {
         this.entityManager = entityManager;
     }
 
+    private static Order at(Order order, long secondsAfterEpoch) {
+        return new Order(
+                order.id(),
+                order.userName(),
+                order.items(),
+                order.totalPrice(),
+                order.address(),
+                java.time.Instant.parse("2026-01-01T00:00:00Z").plusSeconds(secondsAfterEpoch),
+                order.status());
+    }
+
     @Test
     void findAll_whenMigrationsApplied_thenReturnsTheNineSeedProductsOrderedById() {
-        var all = products.findAll();
+        var page = products.findAll(0, 20);
+        var all = page.content();
 
+        assertThat(page.totalElements()).isEqualTo(9);
         assertThat(all).hasSize(9);
         assertThat(all).extracting("id").containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L);
         assertThat(all.getFirst().name()).isEqualTo("Solar Powered Flashlight");
@@ -70,9 +83,10 @@ class JpaRepositoriesTest {
         var lantern = products.findById(8L).orElseThrow();
         var cart = ShoppingCart.empty("swn").addProduct(lantern);
 
-        carts.save(cart);
+        var saved = carts.save(cart);
         entityManager.clear();
-        assertThat(carts.findByUserName("swn")).contains(cart);
+        assertThat(saved.version()).isEqualTo(1);
+        assertThat(carts.findByUserName("swn")).contains(saved);
 
         carts.deleteByUserName("swn");
         entityManager.flush();
@@ -100,15 +114,45 @@ class JpaRepositoriesTest {
     @Test
     void orders_whenSaved_thenAreListedOnlyForTheirUserInCreationOrder() {
         var lantern = products.findById(8L).orElseThrow();
-        var older = Order.place(ShoppingCart.empty("swn").addProduct(lantern), ADDRESS);
-        var newer = Order.place(ShoppingCart.empty("swn").addProduct(lantern).addProduct(lantern), ADDRESS);
+        var older = at(Order.place(ShoppingCart.empty("swn").addProduct(lantern), ADDRESS), 0);
+        var newer = at(Order.place(ShoppingCart.empty("swn").addProduct(lantern).addProduct(lantern), ADDRESS), 10);
         var other = Order.place(ShoppingCart.empty("otro").addProduct(lantern), ADDRESS);
 
-        orders.save(older);
-        orders.save(newer);
-        orders.save(other);
+        orders.save(older, "k1", "h1");
+        orders.save(newer, "k2", "h2");
+        orders.save(other, "k3", "h3");
         entityManager.clear();
 
-        assertThat(orders.findByUserName("swn")).containsExactly(older, newer);
+        var page = orders.findByUserName("swn", 0, 10);
+        assertThat(page.totalElements()).isEqualTo(2);
+        assertThat(page.content()).extracting(Order::id).containsExactly(newer.id(), older.id());
+        assertThat(orders.findByIdAndUserName(other.id(), "swn")).isEmpty();
+        assertThat(orders.findByIdempotencyKey("swn", "k2").orElseThrow().requestHash()).isEqualTo("h2");
+    }
+
+    @Test
+    void cart_whenSavedWithStaleVersion_thenThrowsConcurrentModification() {
+        var lantern = products.findById(8L).orElseThrow();
+        var saved = carts.save(ShoppingCart.empty("swn").addProduct(lantern));
+        carts.save(saved.addProduct(lantern));
+        entityManager.flush();
+        entityManager.clear();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> carts.save(saved.addProduct(lantern)))
+                .isInstanceOf(com.eshop.monolith.domain.exception.CartConcurrentModificationException.class);
+    }
+
+    @Test
+    void order_whenSaved_thenKeepsItemsAndPriceAtPurchase() {
+        var lantern = products.findById(8L).orElseThrow();
+        var order = Order.place(ShoppingCart.empty("swn").addProduct(lantern).addProduct(lantern), ADDRESS);
+
+        orders.save(order, "k1", "h1");
+        entityManager.clear();
+
+        var stored = orders.findByIdAndUserName(order.id(), "swn").orElseThrow();
+        assertThat(stored.items()).hasSize(1);
+        assertThat(stored.items().getFirst().quantity()).isEqualTo(2);
+        assertThat(stored.status()).isEqualTo(com.eshop.monolith.domain.model.OrderStatus.PLACED);
     }
 }

@@ -1,0 +1,44 @@
+<div class="page-head">
+  <h1>Carrito</h1>
+</div>
+
+@if (error(); as message) {
+  <p role="alert" class="alert">{{ message }}</p>
+}
+
+@if (cart().items.length === 0) {
+  <section class="card empty">
+    <p>Tu carrito está vacío.</p>
+    <a routerLink="/" class="btn btn-primary btn-sm">Ver productos</a>
+  </section>
+} @else {
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Producto</th><th class="num">Precio</th><th class="num">Cantidad</th><th class="num">Subtotal</th><th></th></tr>
+      </thead>
+      <tbody>
+        @for (line of cart().items; track line.productId) {
+          <tr>
+            <td class="name">{{ line.name }}</td>
+            <td class="num">{{ line.unitPrice }}</td>
+            <td class="num">
+              <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy() || line.quantity <= 1" (click)="change(line.productId, line.quantity - 1)" [attr.aria-label]="'Quitar una unidad de ' + line.name">−</button>
+              {{ line.quantity }}
+              <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy() || line.quantity >= 99" (click)="change(line.productId, line.quantity + 1)" [attr.aria-label]="'Agregar una unidad de ' + line.name">+</button>
+            </td>
+            <td class="num">{{ line.subtotal }}</td>
+            <td class="actions">
+              <button type="button" class="btn btn-danger btn-sm" [disabled]="busy()" (click)="remove(line.productId)">Quitar</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="num"><strong>Total: {{ cart().currency }} {{ cart().total }}</strong></p>
+  <div class="btns">
+    <a routerLink="/" class="btn btn-ghost">Seguir comprando</a>
+    <a routerLink="/checkout" class="btn btn-primary">Finalizar compra</a>
+  </div>
+}

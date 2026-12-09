@@ -1,9 +1,10 @@
 package com.eshop.monolith.domain.port.in;
 
+import com.eshop.monolith.domain.model.Paged;
 import com.eshop.monolith.domain.model.Product;
-import java.util.List;
 
 public interface ListProductsUseCase {
 
-    List<Product> listProducts();
+    /** Catalogo ordenado por id, paginado ({@code page} desde 0). */
+    Paged<Product> listProducts(int page, int size);
 }

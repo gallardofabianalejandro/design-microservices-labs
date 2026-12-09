@@ -1,0 +1,29 @@
+@if (loading()) {
+  <article class="card sk" aria-busy="true"></article>
+} @else if (order(); as o) {
+  <div class="page-head">
+    <h1>Pedido confirmado</h1>
+  </div>
+  <section class="card">
+    <p class="muted">Número {{ o.id }} · {{ o.createdAt | date: 'dd/MM/yyyy HH:mm' }} · <span class="badge">{{ o.status }}</span></p>
+    <ul>
+      @for (line of o.items; track line.productId) {
+        <li>{{ line.quantity }} × {{ line.name }} — {{ line.subtotal }}</li>
+      }
+    </ul>
+    <p class="num"><strong>Total: {{ o.currency }} {{ o.total }}</strong></p>
+    <p class="muted">
+      Envío a {{ o.shippingAddress.firstName }} {{ o.shippingAddress.lastName }} — {{ o.shippingAddress.addressLine }}
+      ({{ o.shippingAddress.emailAddress }})
+    </p>
+  </section>
+  <div class="btns" style="margin-top: 16px">
+    <a routerLink="/orders" class="btn btn-ghost">Mis pedidos</a>
+    <a routerLink="/" class="btn btn-primary">Seguir comprando</a>
+  </div>
+} @else {
+  <section class="card empty">
+    <p>{{ notFound() ? 'No encontramos ese pedido.' : 'No pudimos cargar el pedido.' }}</p>
+    <a routerLink="/orders" class="btn btn-primary btn-sm">Mis pedidos</a>
+  </section>
+}

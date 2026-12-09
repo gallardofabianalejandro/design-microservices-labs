@@ -1,0 +1,35 @@
+<div class="page-head">
+  <h1>Mis pedidos</h1>
+</div>
+
+@if (loading()) {
+  <article class="card sk" aria-busy="true"></article>
+} @else if (items().length === 0) {
+  <section class="card empty">
+    <p>Todavía no hiciste ningún pedido.</p>
+    <a routerLink="/" class="btn btn-primary btn-sm">Ver productos</a>
+  </section>
+} @else {
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Fecha</th><th>Estado</th><th class="num">Total</th><th></th></tr></thead>
+      <tbody>
+        @for (order of items(); track order.id) {
+          <tr>
+            <td>{{ order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td><span class="badge">{{ order.status }}</span></td>
+            <td class="num">{{ order.currency }} {{ order.total }}</td>
+            <td class="actions"><a [routerLink]="['/orders', order.id]" class="btn btn-ghost btn-sm">Ver</a></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (totalPages() > 1) {
+    <nav class="pager" aria-label="Paginación">
+      <button type="button" class="btn btn-ghost btn-sm" [disabled]="page() === 0" (click)="go(page() - 1)">Anterior</button>
+      <span class="muted">Página {{ page() + 1 }} de {{ totalPages() }}</span>
+      <button type="button" class="btn btn-ghost btn-sm" [disabled]="page() + 1 >= totalPages()" (click)="go(page() + 1)">Siguiente</button>
+    </nav>
+  }
+}

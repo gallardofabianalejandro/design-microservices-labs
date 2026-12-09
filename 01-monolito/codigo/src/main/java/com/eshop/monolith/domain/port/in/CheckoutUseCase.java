@@ -1,9 +1,10 @@
 package com.eshop.monolith.domain.port.in;
 
-import com.eshop.monolith.domain.model.Order;
+import com.eshop.monolith.domain.model.CheckoutResult;
 import com.eshop.monolith.domain.model.ShippingAddress;
 
 public interface CheckoutUseCase {
 
-    Order checkout(String userName, ShippingAddress address);
+    /** Idempotente: la misma {@code idempotencyKey} con la misma direccion devuelve el pedido ya creado. */
+    CheckoutResult checkout(String userName, ShippingAddress address, String idempotencyKey);
 }

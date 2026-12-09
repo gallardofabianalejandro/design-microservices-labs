@@ -1,6 +1,33 @@
-# Blueprint de Render para pruebas. Render inyecta PORT (application.yml ya lo toma).
-# La imagen se publica con `task push_image` (IMAGE_NAME configurable) y Render la descarga.
+# Blueprint de Render: front SPA (Static Site) + API (imagen Docker) + base PostgreSQL.
+# Render inyecta PORT en la API (application.yml ya lo toma). La imagen se publica con `task push_image`.
+# Topologia: el navegador habla solo con el Static Site; la regla de rewrite reenvia /api/* a la API, asi que para el
+# navegador todo es el mismo origen (la cookie de refresh SameSite=Strict funciona y no hace falta CORS).
 services:
+  - type: web
+    name: eshop-front
+    runtime: static
+    rootDir: 01-monolito/codigo/frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist/frontend/browser
+    envVars:
+      - key: NODE_VERSION
+        value: "24.15.0"
+    routes:
+      # Debe ir ANTES del fallback de la SPA. Usa la URL publica de la API (no la red privada).
+      - type: rewrite
+        source: /api/*
+        destination: https://eshop-monolith.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+
   - type: web
     name: eshop-monolith
     runtime: image
@@ -14,8 +41,12 @@ services:
       # Plan free: 512 MB y 0,1 CPU. Serial GC y pocos hilos del compilador para que la JVM entre y arranque.
       - key: JAVA_TOOL_OPTIONS
         value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
-      - key: WEB_PASSWORD
+      # Firma de los JWT. Se genera una vez; si cambia, las sesiones abiertas dejan de ser validas.
+      - key: JWT_SECRET
         generateValue: true
+      # Lab: cualquiera puede crear una cuenta. En un cliente real va en false y los usuarios se cargan por otra via.
+      - key: APP_AUTH_REGISTRATION_ENABLED
+        value: "true"
       # Pool chico: la base free de Render admite pocas conexiones.
       - key: DB_POOL_SIZE
         value: "5"

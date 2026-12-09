@@ -1,0 +1,35 @@
+<div class="page-head">
+  <h1>Productos</h1>
+</div>
+
+@if (error(); as message) {
+  <p role="alert" class="alert">{{ message }}</p>
+}
+
+@if (loading()) {
+  <div class="grid-cards" aria-busy="true">
+    @for (n of [1, 2, 3]; track n) {
+      <article class="card sk"></article>
+    }
+  </div>
+} @else {
+  <section class="grid-cards" aria-label="Catálogo">
+    @for (product of products(); track product.id) {
+      <article class="card feature">
+        <h3>{{ product.name }}</h3>
+        <p class="muted">{{ product.description }}</p>
+        <p><strong class="num">{{ product.currency }} {{ product.price }}</strong></p>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="adding() === product.id" (click)="add(product)">
+          {{ quantityInCart(product.id) > 0 ? 'Agregar otra (' + quantityInCart(product.id) + ' en el carrito)' : 'Agregar al carrito' }}
+        </button>
+      </article>
+    }
+  </section>
+  @if (totalPages() > 1) {
+    <nav class="pager" aria-label="Paginación">
+      <button type="button" class="btn btn-ghost btn-sm" [disabled]="page() === 0" (click)="go(page() - 1)">Anterior</button>
+      <span class="muted">Página {{ page() + 1 }} de {{ totalPages() }}</span>
+      <button type="button" class="btn btn-ghost btn-sm" [disabled]="page() + 1 >= totalPages()" (click)="go(page() + 1)">Siguiente</button>
+    </nav>
+  }
+}

@@ -1,0 +1,7 @@
+<app-navbar />
+@if (status.slow()) {
+  <div class="notice" role="status">El servidor se está despertando, puede tardar hasta un minuto…</div>
+}
+<main class="wrap">
+  <router-outlet />
+</main>
