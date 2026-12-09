@@ -7,15 +7,21 @@ Generado por `microservice-hexagonal-archetype` sobre `platform-parent` +
 
 ```
 src/main/java/com.eshop.monolith
-  domain/{model,port/in,port/out,exception}   Product, ShoppingCart, CartItem, Order, ShippingAddress; sin Lombok ni Spring
-  application/usecase                          Catalog, Cart y Checkout (implementan los puertos de entrada)
-  infrastructure/persistence                   adaptadores JPA sobre PostgreSQL (catalogo con 9 productos, carritos, pedidos); esquema y catalogo por Flyway
-  api/{web,request}                            ShopController (paginas Thymeleaf + htmx), CheckoutRequest y api/response (DTOs de vista)
+  domain/{model,port/in,port/out,exception}   Product, ShoppingCart (con version), CartItem, Order, ShippingAddress, AppUser; sin Lombok ni Spring
+  application/usecase                          Catalog, Cart, Checkout (idempotente) y Auth (implementan los puertos de entrada)
+  infrastructure/{persistence,security,config} adaptadores JPA sobre PostgreSQL, JWT/BCrypt y seguridad; esquema y catalogo por Flyway (V1..V4)
+  api/{rest,request,response}                  controllers REST /api/v1 y /api/auth, DTOs y manejo de errores RFC 9457
+frontend/                                      SPA Angular 22 (Static Site en Render): productos, carrito, checkout, pedidos, login
+openapi/openapi.yaml                           contrato de la API escrito a mano (OpenApiContractTest lo compara con lo que expone el codigo)
+e2e/                                           Playwright: front + API + PostgreSQL reales
 ```
 
-Unidad 1 del curso "Design Microservices Architecture with Patterns & Principles": monolito de una sola app, datos en
-PostgreSQL (sobreviven a un reinicio del servidor). Paginas: `/products`, `/cart`, `/checkout`, `/orders`. Usuario del curso: `swn`
-(`WEB_USERNAME`; con `AUTH_ENABLED=false` no hay login y todo el trafico es de `swn`). Las decisiones estan en
+Unidad 1 del curso "Design Microservices Architecture with Patterns & Principles", evolucionada a **3 capas**: SPA estatica
+(Angular) + API stateless (`/api/v1`, JWT) + PostgreSQL. Los datos sobreviven a un reinicio. Cada usuario tiene su carrito y sus
+pedidos (el usuario sale siempre del token). Convenciones de la API: errores `application/problem+json` con `errorCode` estable,
+montos como string decimal, paginacion `page`/`size` (max 100), `ETag` + `If-Match` obligatorio en el carrito (428 sin el header,
+412 si esta desactualizado, 409 ante escritura concurrente) e `Idempotency-Key` (UUID) obligatorio en `POST /api/v1/orders`
+(201 la primera vez, 200 + `Idempotency-Replayed` al reintentar, 422 si se reusa con otra direccion). Las decisiones estan en
 `../RESUMEN-DECISIONES.md`.
 
 ## Arrancar
@@ -54,7 +60,7 @@ Project Structure → SDK (`%LOCALAPPDATA%\mise\installs\java\`).
 
 **Autenticacion (`jwt-auth`):** si se genero con esa capacidad, `POST /api/auth/login` devuelve el access token en el cuerpo y el refresh token en la cookie `refresh_token` (HttpOnly, SameSite=Strict, Path=/api/auth). `POST /api/auth/refresh` exige esa cookie y el header `X-Requested-With`. `GET /api/auth/me` y el resto de `/api/**` piden `Authorization: Bearer`. `POST /api/auth/register` solo existe con `app.auth.registration-enabled=true` (activo en el perfil `local`). Fuera de `local` definir `JWT_SECRET` (minimo 32 bytes): en Render lo genera el blueprint; en Kubernetes sale del Secret `<servicio>-secrets` (clave `JWT_SECRET`), que no se versiona: `kubectl create secret generic <servicio>-secrets --from-literal=JWT_SECRET="$(openssl rand -base64 48)"`. Con `persistence`, el mismo Secret lleva tambien `DB_USERNAME` y `DB_PASSWORD` (`--from-literal=DB_USERNAME=... --from-literal=DB_PASSWORD=...`): sin ellos el servicio usaria los defaults de desarrollo.
 
-**Front Angular (`spa`):** vive en `frontend/` (Angular 22, Tailwind 4, Vitest). `mvn verify` descarga Node 24.15, hace `npm ci`, corre los tests de Angular, compila y copia el resultado a `static/` dentro del jar; `-Dskip.frontend=true` lo saltea. Para desarrollar el front con recarga en vivo: backend en el puerto 8080 (perfil `local`) y en otra terminal `cd frontend && npm start` (Node 24; `mise install` lo deja listo), que sirve en `http://localhost:4200` y reenvia `/api` al backend. El access token vive solo en memoria y la sesion sobrevive al reload por la cookie de refresh. Imagen: `mvn jib:dockerBuild`, o el `Dockerfile` multi-etapa (ver su cabecera). Si agregas una ruta en `frontend/src/app/app.routes.ts`, agregala tambien en `api/spa/AngularForwardController`. La autenticacion esta aislada en `AuthService` y los dos interceptores. El diseno (verde y turquesa, claro y oscuro con boton de tema) vive como tokens de color en `frontend/src/styles.css`. Un 403 de la API lleva a `/forbidden` y un 5xx al cargar datos a `/server-error` (`errorPageInterceptor`). No uses `/error` como ruta de Angular: es la ruta interna de Spring.
+**Front Angular:** vive en `frontend/` (Angular 22, Tailwind 4, Vitest) y **se despliega aparte** de la API (Static Site en Render); el jar de la API no lo incluye. Necesita Node >= 22.22 o 24.15. Desarrollo con recarga en vivo: backend en el puerto 8080 (perfil `local`) y en otra terminal `cd frontend && npm start`, que sirve en `http://localhost:4200` y reenvia `/api` al backend (`proxy.conf.json`). Tests: `npm test`; build: `npm run build` (queda en `dist/frontend/browser`). En esta ruta `npm`/`npx` fallan por el `&` (los scripts de `.cmd`): ejecutar `node node_modules/@angular/cli/bin/ng.js <comando>`. El access token vive solo en memoria y la sesion sobrevive al reload por la cookie de refresh. La autenticacion esta aislada en `AuthService` y los interceptores. Si la API tarda en responder (servicio gratuito dormido) se muestra el aviso "el servidor se esta despertando" (`ApiStatusService`). El diseno (verde y turquesa, claro y oscuro con boton de tema) vive como tokens de color en `frontend/src/styles.css`. Un 403 de la API lleva a `/forbidden` y un 5xx al cargar datos a `/server-error` (`errorPageInterceptor`). No uses `/error` como ruta de Angular: es la ruta interna de Spring.
 
 ## Observabilidad opcional (Grafana, Loki, Tempo, Prometheus)
 
@@ -127,7 +133,7 @@ Orden: arrancar el servicio (perfil `local`), correr registro y login, despues e
 
 ## Pruebas de punta a punta (Playwright)
 
-Recorren la tienda en un navegador: login, catalogo, carrito, checkout, pedido y mis pedidos (9 casos). Levantan la app solas en el puerto 8089 con el perfil local, asi que Docker Desktop tiene que estar corriendo (la app levanta el postgres de `compose.yml`). No forman parte de `mvn verify`.
+Recorren la tienda en un navegador con front, API y PostgreSQL reales: acceso y sesion, catalogo, carrito, checkout, pedido y mis pedidos, mas dos pestañas modificando el carrito (412) y el reintento de un checkout cuya respuesta se pierde (no duplica el pedido). Levantan solas la API en el puerto 8089 (perfil local; Docker Desktop tiene que estar corriendo para el postgres de `compose.yml`) y el front con `ng serve` en el 4300, que reenvia `/api` a la API igual que la regla de rewrite de Render. Si el Node del sistema es viejo para Angular 22, apuntar `NODE_FRONT` a un Node 24. No forman parte de `mvn verify`.
 
 ```powershell
 cd e2e
@@ -144,12 +150,12 @@ Usar los scripts de `npm run`: `npx` falla en esta ruta porque tiene un `&`.
 
 ## Arrancar desde el IDE
 
-Perfil activo `local` con Docker corriendo (el postgres de `compose.yml` arranca solo). Usuario `swn`, contraseña `admin`.
+Perfil activo `local` con Docker corriendo (el postgres de `compose.yml` arranca solo). En `local` el registro esta abierto: crear una cuenta desde el front (`/register`).
 
 ## Arrancar con AOT cache (Java 25)
 
 ```powershell
-.\run-aot.ps1               # http://localhost:8080 (swn / admin); Ctrl+C para detener
+.\run-aot.ps1               # API en http://localhost:8080; Ctrl+C para detener
 .\run-aot.ps1 -Port 8090
 .\run-aot.ps1 -Reconstruir
 ```
@@ -159,12 +165,13 @@ Medido en la máquina de desarrollo (mediana de 5, con ruido): sin nada 12,2 s, 
 
 ## Desplegar en Render (con base de datos)
 
-`render.yaml` crea dos recursos: el web service `eshop-monolith` (imagen de Docker Hub) y la base `eshop-db` (PostgreSQL free, vence a los 30 dias). El esquema y los 9 productos los crea Flyway al arrancar.
+`render.yaml` crea tres recursos: el Static Site `eshop-front` (la SPA), el web service `eshop-monolith` (la API, imagen de Docker Hub) y la base `eshop-db` (PostgreSQL free, vence a los 30 dias). El esquema y los 9 productos los crea Flyway al arrancar. El navegador solo habla con el Static Site: su regla de rewrite reenvia `/api/*` a la API (para el navegador es el mismo origen, la cookie de refresh funciona y no hace falta CORS). La regla apunta a `https://eshop-monolith.onrender.com`: si Render le asigna otra URL a la API (nombre tomado), corregir `destination` en `render.yaml`. Limite de la cuenta: una sola base free por cuenta.
 
 1. Publicar la imagen: `docker login` y `task push_image` (sube `gallardofabian/eshop-monolith:0.1.0-SNAPSHOT` y `latest`; el repositorio tiene que ser publico en Docker Hub).
 2. En Render: **New > Blueprint**, elegir el repo `design-microservices-labs` y la ruta `01-monolito/codigo/render.yaml`. Render crea la base y el servicio y conecta `DB_*` solo.
-3. Esperar el primer deploy (la JVM en el plan free tarda 2 a 4 minutos) y abrir la URL `https://eshop-monolith-xxxx.onrender.com`.
-4. Usuario `swn`; la contrasena la genera Render: servicio > Environment > `WEB_PASSWORD`.
-5. Para una version nueva: `task push_image` y en Render **Manual Deploy > Deploy latest reference**.
+3. Esperar el primer deploy (la JVM en el plan free tarda 2 a 4 minutos) y abrir la URL del Static Site `eshop-front` (`https://eshop-front.onrender.com`).
+4. Crear una cuenta desde `/register` (el blueprint deja `APP_AUTH_REGISTRATION_ENABLED=true` para el lab). `JWT_SECRET` lo genera Render.
+5. La primera visita tras 15 min sin uso tarda ~1 minuto en responder (la API duerme): el front muestra el aviso de que el servidor se esta despertando.
+6. Version nueva de la API: `task push_image` y **Manual Deploy > Deploy latest reference** en `eshop-monolith`. Del front: Manual Deploy en `eshop-front`.
 
 Cuando la base free venza: crear otra en Render (o pasar a un plan pago) y apuntar el servicio a ella; Flyway recrea todo.

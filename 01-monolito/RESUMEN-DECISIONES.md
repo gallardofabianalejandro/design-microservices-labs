@@ -3,33 +3,57 @@
 Curso: Design Microservices Architecture with Patterns & Principles. Código en `codigo/` (Spring Boot 4.2 / Java 25), generado desde el archetype 2.5.1 del ecosistema, por capas.
 
 ## Qué hace
-Catálogo de 9 productos, carrito por usuario (swn), checkout con validación y lista de pedidos. Datos en PostgreSQL (JPA + Flyway); el carrito y los pedidos sobreviven a un reinicio.
+Catálogo de 9 productos, carrito por usuario, checkout con validación y lista de pedidos. Datos en PostgreSQL (JPA + Flyway); el carrito y los pedidos sobreviven a un reinicio. Cada persona crea su cuenta (JWT) y ve solo lo suyo.
+
+## Evolución: de monolito con páginas a 3 capas (etapa 2)
+| Etapa | Qué era | Problema que apareció |
+|---|---|---|
+| 1 | Monolito con páginas del servidor (Thymeleaf + htmx), datos en memoria, un usuario fijo | Los datos se perdían al reiniciar |
+| 1b | Misma app, datos en PostgreSQL | La presentación seguía pegada al backend: no se podía desplegar, escalar ni reutilizar por separado, ni servir a otro cliente (móvil, banco) |
+| 2 | **SPA Angular (Static Site) + API REST stateless `/api/v1` + PostgreSQL** | Resuelto: tres capas independientes con un contrato (OpenAPI) entre front y API |
+
+Por qué cada decisión de la etapa 2:
+- **Front separado (SPA estática)**: se despliega y escala solo, cuesta casi nada y se puede reemplazar sin tocar la API. Angular sobre React por convención del ecosistema (el archetype ya lo trae: formularios, router e inyección de dependencias incluidos).
+- **Contrato primero (`openapi/openapi.yaml`)**: el front y la API se ponen de acuerdo en un documento, y un test falla si el código expone operaciones distintas.
+- **Rewrite de `/api/*` en el Static Site (mismo origen)**: la cookie de refresh es `SameSite=Strict` y `onrender.com` está en la Public Suffix List, así que un front y una API en subdominios distintos no la comparten. Con el rewrite el navegador ve un solo origen y no hace falta CORS. Pendiente de medir en Render real (latencia extra del proxy; alternativa documentada: CORS + cookie con `SameSite=None`).
+- **JWT en memoria + refresh en cookie HttpOnly**: un XSS no puede leer el token; el reload no pierde la sesión.
+- **El usuario sale siempre del token** (nunca de la URL ni del cuerpo): un pedido ajeno devuelve 404, no 403, para no revelar que existe.
+- **ETag/If-Match obligatorio en el carrito (`@Version`)**: dos pestañas o dispositivos ya no se pisan en silencio: 428 sin el header, 412 si está viejo, 409 si chocan en el mismo instante. El front recarga el estado vigente y avisa.
+- **`PUT /cart/items/{id}` con cantidad absoluta**: repetirlo da el mismo resultado (idempotente por diseño); "agregar" es "dejar en N+1".
+- **Idempotency-Key en el checkout**: la clave, el pedido y el borrado del carrito van en una sola transacción; reintentar tras perder la respuesta devuelve el mismo pedido (200) en vez de crear otro. La misma clave con otra dirección se rechaza (422). Se guarda una huella SHA-256 de la dirección.
+- **Errores RFC 9457 con `errorCode` estable**: el front decide qué mostrar por código, no por texto.
+- **Montos como string decimal** y **paginación con tope (100)**: sin pérdida de precisión ni respuestas sin límite.
+- **El pedido guarda las líneas** con nombre y precio del momento de la compra.
 
 ## Equivalencias con el curso (.NET)
 | .NET | Acá |
 |---|---|
-| Blazor Server | Thymeleaf + htmx |
+| Blazor Server | Angular (SPA) + API REST |
 | EF Core InMemory + DbContext | puertos de salida + adaptadores JPA (PostgreSQL) |
-| DataSeeder | constante en `InMemoryProductRepository` |
+| DataSeeder | migración Flyway `V2__seed_products.sql` |
 | DataAnnotations | Bean Validation (`CheckoutRequest`) + validación en el dominio |
 | Aspire / ServiceDefaults | sin orquestador todavía; starters core, errors, observability |
 
-## Decisiones
-Ver tabla completa en `resumen-unidad.pdf` (sección 2). Resumen:
+## Decisiones de diseño que se mantienen
 - Records inmutables que se validan solos en `domain/model`.
-- La lógica del carrito vive en `ShoppingCart`, no en el acceso a datos ni en las páginas.
-- Un caso de uso por intención, con puertos de entrada y salida; controllers solo traducen HTTP.
+- La lógica del carrito vive en `ShoppingCart`, no en el acceso a datos ni en los controllers.
+- Un caso de uso por intención, con puertos de entrada y salida; los controllers solo traducen HTTP.
 - Precio y nombre se copian al carrito al agregar (como el curso).
-- El pedido guarda total y dirección, no las líneas (fiel al curso; limitación conocida).
-- Si no hay usuario autenticado se usa `swn`.
-- htmx para agregar al carrito; el resto con páginas y redirecciones.
-- Cobertura por paquete como barrera: no se bajó el umbral (se agregaron tests).
-- Las páginas reciben DTOs de vista de `api/response` (`ProductView`, `CartView`, `OrderView`...), nunca objetos de `domain.model`. Lo cuidan una regla ArchUnit (`viewsDoNotReceiveDomainModel`, solo ve llamadas directas) y un test de `MockMvc` que revisa el tipo real de cada atributo del modelo.
+- Cobertura por paquete como barrera: no se bajó el umbral.
+- La API responde DTOs de `api/response`, nunca objetos de `domain.model`.
 
 ## Límites conocidos
-- El checkout guarda el pedido y luego borra el carrito, sin atomicidad ni idempotencia: un doble envío del formulario puede crear dos pedidos del mismo carrito. Se corrige con la base de datos (unidad 2).
-- El carrito lee, modifica y guarda sin control de concurrencia: dos "agregar" simultáneos del mismo usuario pueden perder una unidad.
-- La cantidad de un ítem no tiene tope superior (solo se exige al menos 1).
+- El registro abierto (`APP_AUTH_REGISTRATION_ENABLED=true`) es solo para el lab; en un cliente real va apagado.
+- El Static Site gratuito de Render con la API gratuita dormida: la primera visita tarda ~1 minuto (el front lo avisa).
+- La base gratuita de Render vence a los 30 días y la cuenta admite una sola.
+- El cliente TypeScript está escrito a mano contra el contrato; la generación automática desde `openapi.yaml` queda como mejora (SDD-012).
+- Sin cobro, envío ni cancelación: el estado del pedido solo conoce `PLACED`.
+
+## Hallazgos para el ecosistema
+- La autoconfiguración de `persistence` pierde contra el `IdempotencyStore` en memoria del core aunque se active `app.infra.persistence.idempotency.enabled`: la clave no sobrevive a un reinicio. El lab instancia `JdbcIdempotencyStore` a mano; hay que arreglarlo en el starter.
+- `jwt-auth` es código generado, no un starter: cada servicio copia ~25 clases.
+- Faltan helpers de ETag/If-Match y de Idempotency-Key en el starter de errores/core.
+- El archetype no genera front separado ni `render.yaml` de Static Site (SDD-012).
 
 ## Documentos
 - `diagrama/unidad-1-arquitectura.drawio|pdf|png`
@@ -37,4 +61,4 @@ Ver tabla completa en `resumen-unidad.pdf` (sección 2). Resumen:
 - `resumen-unidad.pdf`: ventajas, desventajas y lecciones.
 
 ## Verificado y no verificado
-Verificado: 80 tests y chequeo de cobertura de JaCoCo, recorrido por HTTP. No verificado: navegador, Docker, Render, Grafana.
+Verificado: 116 tests de la API con JaCoCo por capa, 95 tests del front (Vitest), 14 e2e de Playwright con front + API + PostgreSQL reales. No verificado: despliegue real en Render (rewrite del Static Site, latencia y arranque en frío), Grafana.

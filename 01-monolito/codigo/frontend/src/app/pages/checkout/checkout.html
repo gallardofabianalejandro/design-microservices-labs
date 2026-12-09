@@ -1,0 +1,77 @@
+<div class="page-head">
+  <h1>Finalizar compra</h1>
+</div>
+
+@if (cart().items.length === 0) {
+  <section class="card empty">
+    <p>No hay nada para comprar.</p>
+    <a routerLink="/" class="btn btn-primary btn-sm">Ver productos</a>
+  </section>
+} @else {
+  <section class="card">
+    <h2>Resumen</h2>
+    <ul>
+      @for (line of cart().items; track line.productId) {
+        <li>{{ line.quantity }} × {{ line.name }} — {{ line.subtotal }}</li>
+      }
+    </ul>
+    <p class="num"><strong>Total: {{ cart().currency }} {{ cart().total }}</strong></p>
+  </section>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" class="card stack" style="margin-top: 16px">
+    <h2>Dirección de envío</h2>
+    <div>
+      <label class="field" for="firstName">
+        Nombre
+        <input id="firstName" formControlName="firstName" autocomplete="given-name" class="input"
+               [attr.aria-invalid]="fieldError('firstName') ? 'true' : null"
+               [attr.aria-describedby]="fieldError('firstName') ? 'firstName-error' : null" />
+      </label>
+      @if (fieldError('firstName'); as message) {
+        <p id="firstName-error" class="field-error">{{ message }}</p>
+      }
+    </div>
+    <div>
+      <label class="field" for="lastName">
+        Apellido
+        <input id="lastName" formControlName="lastName" autocomplete="family-name" class="input"
+               [attr.aria-invalid]="fieldError('lastName') ? 'true' : null"
+               [attr.aria-describedby]="fieldError('lastName') ? 'lastName-error' : null" />
+      </label>
+      @if (fieldError('lastName'); as message) {
+        <p id="lastName-error" class="field-error">{{ message }}</p>
+      }
+    </div>
+    <div>
+      <label class="field" for="emailAddress">
+        Email
+        <input id="emailAddress" type="email" formControlName="emailAddress" autocomplete="email" class="input"
+               [attr.aria-invalid]="fieldError('emailAddress') ? 'true' : null"
+               [attr.aria-describedby]="fieldError('emailAddress') ? 'emailAddress-error' : null" />
+      </label>
+      @if (fieldError('emailAddress'); as message) {
+        <p id="emailAddress-error" class="field-error">{{ message }}</p>
+      }
+    </div>
+    <div>
+      <label class="field" for="addressLine">
+        Dirección
+        <input id="addressLine" formControlName="addressLine" autocomplete="street-address" class="input"
+               [attr.aria-invalid]="fieldError('addressLine') ? 'true' : null"
+               [attr.aria-describedby]="fieldError('addressLine') ? 'addressLine-error' : null" />
+      </label>
+      @if (fieldError('addressLine'); as message) {
+        <p id="addressLine-error" class="field-error">{{ message }}</p>
+      }
+    </div>
+    @if (error(); as message) {
+      <p role="alert" class="alert">{{ message }}</p>
+    }
+    <div class="btns">
+      <a routerLink="/cart" class="btn btn-ghost">Volver al carrito</a>
+      <button type="submit" class="btn btn-primary" [disabled]="loading()">
+        {{ loading() ? 'Enviando pedido…' : 'Confirmar pedido' }}
+      </button>
+    </div>
+  </form>
+}
