@@ -165,7 +165,7 @@ Medido en la máquina de desarrollo (mediana de 5, con ruido): sin nada 12,2 s, 
 
 ## Desplegar en Render (con base de datos)
 
-`render.yaml` crea tres recursos: el Static Site `eshop-front` (la SPA), el web service `eshop-monolith` (la API, imagen de Docker Hub) y la base `eshop-db` (PostgreSQL free, vence a los 30 dias). El esquema y los 9 productos los crea Flyway al arrancar. El navegador solo habla con el Static Site: su regla de rewrite reenvia `/api/*` a la API (para el navegador es el mismo origen, la cookie de refresh funciona y no hace falta CORS). La regla apunta a `https://eshop-monolith.onrender.com`: si Render le asigna otra URL a la API (nombre tomado), corregir `destination` en `render.yaml`. Limite de la cuenta: una sola base free por cuenta.
+`render.yaml` crea tres recursos: el Static Site `eshop-front` (la SPA), el web service `eshop-monolith` (la API, imagen de Docker Hub) y la base `eshop-db` (PostgreSQL free, vence a los 30 dias). El esquema y los 9 productos los crea Flyway al arrancar. El navegador solo habla con el Static Site: su regla de rewrite reenvia `/api/*` a la API (para el navegador es el mismo origen, la cookie de refresh funciona y no hace falta CORS). La regla apunta a `https://eshop-monolith-q5eb.onrender.com`: si Render le asigna otra URL a la API (nombre tomado), corregir `destination` en `render.yaml`. Limite de la cuenta: una sola base free por cuenta.
 
 1. Publicar la imagen: `docker login` y `task push_image` (sube `gallardofabian/eshop-monolith:0.1.0-SNAPSHOT` y `latest`; el repositorio tiene que ser publico en Docker Hub).
 2. En Render: **New > Blueprint**, elegir el repo `design-microservices-labs` y la ruta `01-monolito/codigo/render.yaml`. Render crea la base y el servicio y conecta `DB_*` solo.
