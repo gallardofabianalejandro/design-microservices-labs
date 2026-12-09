@@ -3,8 +3,8 @@ package com.eshop.monolith.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.eshop.monolith.domain.model.AppUser;
-import com.eshop.monolith.domain.model.Role;
+import com.eshop.monolith.identity.domain.model.AppUser;
+import com.eshop.monolith.identity.domain.model.Role;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 

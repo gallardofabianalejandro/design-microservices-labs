@@ -5,6 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.enofex.taikai.Taikai;
 import com.enofex.taikai.java.ImportsConfigurer;
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaPackage;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -24,14 +25,15 @@ class ArchitectureTest {
             .that()
             .resideInAPackage("..domain..")
             .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                    "..application..",
-                    "..infrastructure..",
-                    "..api..",
-                    "org.springframework..",
-                    "jakarta.persistence..",
-                    "lombok..");
+            .dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage(
+                            "..application..",
+                            "..infrastructure..",
+                            "..api..",
+                            "org.springframework..",
+                            "jakarta.persistence..",
+                            "lombok..")
+                    .and(DescribedPredicate.not(JavaClass.Predicates.resideInAPackage("org.springframework.modulith.."))))
+            .because("el dominio solo conoce las anotaciones de limites de Modulith (@NamedInterface)");
 
     @ArchTest
     static final ArchRule applicationOnlyDependsOnDomain = noClasses()
@@ -107,9 +109,9 @@ class ArchitectureTest {
         Taikai.builder()
                 .namespace("com.eshop.monolith")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
-                .excludeClasses("com.eshop.monolith.infrastructure.config.JwtSecurityConfig")
+                .excludeClasses("com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
-                .excludeClasses("com.eshop.monolith.infrastructure.config.OpenSecurityConfig")
+                .excludeClasses("com.eshop.monolith.identity.infrastructure.config.OpenSecurityConfig")
                 .java(java -> java.noUsageOfDeprecatedAPIs()
                         .methodsShouldNotDeclareGenericExceptions()
                         .utilityClassesShouldBeFinalAndHavePrivateConstructor()

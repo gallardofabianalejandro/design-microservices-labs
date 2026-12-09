@@ -3,9 +3,9 @@ package com.eshop.monolith.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.eshop.monolith.domain.exception.CartItemNotFoundException;
-import com.eshop.monolith.domain.model.Product;
-import com.eshop.monolith.domain.model.ShoppingCart;
+import com.eshop.monolith.basket.domain.exception.CartItemNotFoundException;
+import com.eshop.monolith.basket.domain.model.ShoppingCart;
+import com.eshop.monolith.catalog.domain.model.Product;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
