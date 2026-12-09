@@ -43,6 +43,25 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- Cache: Redis en Render (Key Value) y en memoria si no hay Redis. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- Organizacion por modulos de negocio: limites verificados en ModularityTest. -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
 
         <!-- Piso del ecosistema: siempre presente. -->
         <dependency>

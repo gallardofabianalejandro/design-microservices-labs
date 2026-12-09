@@ -3,7 +3,7 @@ package com.eshop.monolith.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.eshop.monolith.domain.model.Product;
+import com.eshop.monolith.catalog.domain.model.Product;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 

@@ -2,6 +2,7 @@ package com.eshop.monolith.infrastructure.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.eshop.monolith.identity.infrastructure.config.AuthDisabledGuard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

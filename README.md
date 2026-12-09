@@ -5,10 +5,10 @@ Adaptación a Spring Boot 4.2 / Java 25 (ecosistema hexagonal) del curso de Mehm
 | Unidad | Tema | Estado |
 |---|---|---|
 | 01-monolito | Monolito en una app | Hecha |
-| 02 | + base de datos | Pendiente |
-| 03 | + UI | Pendiente |
-| 04 | Monolito modular | Analizada (02-monolito-modular/ANALISIS-PREVIO.md), sin código |
-| 05 | + caché | Pendiente |
+| 02 | + base de datos | Hecha (en 01-monolito: PostgreSQL + Flyway) |
+| 03 | + UI | Hecha (en 01-monolito: SPA Angular + API v1) |
+| 04 | Monolito modular | Hecha (en 01-monolito/codigo; análisis en 02-monolito-modular/ANALISIS-PREVIO.md) |
+| 05 | + caché | Hecha (Redis para el catálogo) |
 | 06 | Microservicios | Pendiente |
 | 07 | Llamadas síncronas | Pendiente |
 | 08 | API gateway | Pendiente |

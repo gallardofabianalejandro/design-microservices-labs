@@ -3,11 +3,11 @@ package com.eshop.monolith.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.eshop.monolith.domain.exception.EmptyCartException;
-import com.eshop.monolith.domain.model.Order;
-import com.eshop.monolith.domain.model.Product;
-import com.eshop.monolith.domain.model.ShippingAddress;
-import com.eshop.monolith.domain.model.ShoppingCart;
+import com.eshop.monolith.basket.domain.model.ShoppingCart;
+import com.eshop.monolith.catalog.domain.model.Product;
+import com.eshop.monolith.ordering.domain.exception.EmptyCartException;
+import com.eshop.monolith.ordering.domain.model.Order;
+import com.eshop.monolith.ordering.domain.model.ShippingAddress;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 

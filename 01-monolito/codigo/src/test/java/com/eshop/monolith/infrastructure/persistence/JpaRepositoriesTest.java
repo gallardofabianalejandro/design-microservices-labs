@@ -3,9 +3,12 @@ package com.eshop.monolith.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eshop.monolith.TestcontainersConfig;
-import com.eshop.monolith.domain.model.Order;
-import com.eshop.monolith.domain.model.ShippingAddress;
-import com.eshop.monolith.domain.model.ShoppingCart;
+import com.eshop.monolith.basket.domain.model.ShoppingCart;
+import com.eshop.monolith.basket.infrastructure.persistence.JpaCartRepositoryAdapter;
+import com.eshop.monolith.catalog.infrastructure.persistence.JpaProductRepositoryAdapter;
+import com.eshop.monolith.ordering.domain.model.Order;
+import com.eshop.monolith.ordering.domain.model.ShippingAddress;
+import com.eshop.monolith.ordering.infrastructure.persistence.JpaOrderRepositoryAdapter;
 import com.nacionservicios.emv.persistence.autoconfigure.PersistenceAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -139,7 +142,7 @@ class JpaRepositoriesTest {
         entityManager.clear();
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> carts.save(saved.addProduct(lantern)))
-                .isInstanceOf(com.eshop.monolith.domain.exception.CartConcurrentModificationException.class);
+                .isInstanceOf(com.eshop.monolith.basket.domain.exception.CartConcurrentModificationException.class);
     }
 
     @Test
@@ -153,6 +156,6 @@ class JpaRepositoriesTest {
         var stored = orders.findByIdAndUserName(order.id(), "swn").orElseThrow();
         assertThat(stored.items()).hasSize(1);
         assertThat(stored.items().getFirst().quantity()).isEqualTo(2);
-        assertThat(stored.status()).isEqualTo(com.eshop.monolith.domain.model.OrderStatus.PLACED);
+        assertThat(stored.status()).isEqualTo(com.eshop.monolith.ordering.domain.model.OrderStatus.PLACED);
     }
 }

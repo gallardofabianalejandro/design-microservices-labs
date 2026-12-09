@@ -9,12 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.eshop.monolith.api.rest.AuthController;
-import com.eshop.monolith.domain.exception.InvalidCredentialsException;
-import com.eshop.monolith.domain.model.AuthTokens;
-import com.eshop.monolith.domain.port.in.LoginUseCase;
-import com.eshop.monolith.domain.port.in.RefreshTokenUseCase;
-import com.eshop.monolith.infrastructure.config.JwtSecurityConfig;
+import com.eshop.monolith.identity.api.rest.AuthController;
+import com.eshop.monolith.identity.domain.exception.InvalidCredentialsException;
+import com.eshop.monolith.identity.domain.model.AuthTokens;
+import com.eshop.monolith.identity.domain.port.in.LoginUseCase;
+import com.eshop.monolith.identity.domain.port.in.RefreshTokenUseCase;
+import com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig;
+import com.eshop.monolith.shared.api.rest.ProblemFactory;
 import com.nacionservicios.emv.jwt.autoconfigure.JwtAutoConfiguration;
 import com.nacionservicios.emv.jwt.token.JwtTokenService;
 import jakarta.servlet.http.Cookie;
@@ -35,7 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.infra.jwt.secret=test-only-secret-test-only-secret-0123456789",
     "app.auth.secure-cookie=true"
 })
-@Import(JwtSecurityConfig.class)
+@Import({JwtSecurityConfig.class, ProblemFactory.class})
 @ImportAutoConfiguration(JwtAutoConfiguration.class)
 class AuthApiTest {
 

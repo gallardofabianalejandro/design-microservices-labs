@@ -2,11 +2,11 @@ package com.eshop.monolith;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.eshop.monolith.domain.model.ShippingAddress;
-import com.eshop.monolith.domain.port.in.SetCartItemQuantityUseCase;
-import com.eshop.monolith.domain.port.in.CheckoutUseCase;
-import com.eshop.monolith.domain.port.in.GetCartUseCase;
-import com.eshop.monolith.domain.port.in.ListOrdersUseCase;
+import com.eshop.monolith.basket.domain.port.in.GetCartUseCase;
+import com.eshop.monolith.basket.domain.port.in.SetCartItemQuantityUseCase;
+import com.eshop.monolith.ordering.domain.model.ShippingAddress;
+import com.eshop.monolith.ordering.domain.port.in.CheckoutUseCase;
+import com.eshop.monolith.ordering.domain.port.in.ListOrdersUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;

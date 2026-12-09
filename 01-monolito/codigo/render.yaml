@@ -47,6 +47,19 @@ services:
       # Lab: cualquiera puede crear una cuenta. En un cliente real va en false y los usuarios se cargan por otra via.
       - key: APP_AUTH_REGISTRATION_ENABLED
         value: "true"
+      # Cache del catalogo en el Key Value. Si se reinicia o cae, la API sigue leyendo de la base.
+      - key: CACHE_TYPE
+        value: redis
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: eshop-cache
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: eshop-cache
+          property: port
       # Pool chico: la base free de Render admite pocas conexiones.
       - key: DB_POOL_SIZE
         value: "5"
@@ -73,6 +86,13 @@ services:
 
 # Base nueva para los labs. El plan free de Postgres en Render vence a los 30 dias: al vencer hay que
 # crear otra (o pasar a un plan pago) y la app recrea el esquema y el catalogo sola con Flyway.
+  # Key Value gratis: 25 MB, solo en memoria, sin acceso desde afuera de Render.
+  - type: keyvalue
+    name: eshop-cache
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
 databases:
   - name: eshop-db
     plan: free

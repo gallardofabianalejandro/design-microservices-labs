@@ -5,6 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.enofex.taikai.Taikai;
 import com.enofex.taikai.java.ImportsConfigurer;
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaPackage;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -24,14 +25,15 @@ class ArchitectureTest {
             .that()
             .resideInAPackage("..domain..")
             .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                    "..application..",
-                    "..infrastructure..",
-                    "..api..",
-                    "org.springframework..",
-                    "jakarta.persistence..",
-                    "lombok..");
+            .dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage(
+                            "..application..",
+                            "..infrastructure..",
+                            "..api..",
+                            "org.springframework..",
+                            "jakarta.persistence..",
+                            "lombok..")
+                    .and(DescribedPredicate.not(JavaClass.Predicates.resideInAPackage("org.springframework.modulith.."))))
+            .because("el dominio solo conoce las anotaciones de limites de Modulith (@NamedInterface)");
 
     @ArchTest
     static final ArchRule applicationOnlyDependsOnDomain = noClasses()
@@ -102,14 +104,46 @@ class ArchitectureTest {
                 .isEmpty();
     }
 
+    /** Un modulo solo se usa desde afuera por su modelo de dominio y sus puertos de entrada (las interfaces con nombre). */
+    @Test
+    void modules_whenUsingEachOther_thenOnlyThroughDomainModelAndInboundPorts() {
+        var classes = new ClassFileImporter()
+                .withImportOption(new ImportOption.DoNotIncludeTests())
+                .importPackages("com.eshop.monolith");
+        var modules = classes.stream()
+                .map(JavaClass::getPackageName)
+                .filter(name -> name.startsWith("com.eshop.monolith."))
+                .map(name -> name.substring("com.eshop.monolith.".length()).split("\\.")[0])
+                .filter(name -> !name.equals("shared"))
+                .distinct()
+                .toList();
+        org.assertj.core.api.Assertions.assertThat(modules).isNotEmpty();
+        for (String module : modules) {
+            var prefix = "com.eshop.monolith." + module;
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackage(prefix + "..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            prefix + ".infrastructure..",
+                            prefix + ".api..",
+                            prefix + ".application..",
+                            prefix + ".domain.port.out..",
+                            prefix + ".domain.exception..")
+                    .because("el modulo '" + module + "' solo expone domain.model y domain.port.in")
+                    .check(classes);
+        }
+    }
+
     @Test
     void taikai_whenCheckingConventions_thenAllPass() {
         Taikai.builder()
                 .namespace("com.eshop.monolith")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
-                .excludeClasses("com.eshop.monolith.infrastructure.config.JwtSecurityConfig")
+                .excludeClasses("com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
-                .excludeClasses("com.eshop.monolith.infrastructure.config.OpenSecurityConfig")
+                .excludeClasses("com.eshop.monolith.identity.infrastructure.config.OpenSecurityConfig")
                 .java(java -> java.noUsageOfDeprecatedAPIs()
                         .methodsShouldNotDeclareGenericExceptions()
                         .utilityClassesShouldBeFinalAndHavePrivateConstructor()

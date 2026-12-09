@@ -30,6 +30,18 @@ spring:
           time_zone: UTC
         connection:
           provider_disables_autocommit: true
+  # Cache del catalogo: Redis si CACHE_TYPE=redis (Render), en memoria si no. TTL por CACHE_TTL.
+  cache:
+    type: ${CACHE_TYPE:simple}
+    redis:
+      time-to-live: ${CACHE_TTL:PT5M}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Timeouts cortos: con Redis caido la API no espera, lee de la base.
+      timeout: 500ms
+      connect-timeout: 500ms
   flyway:
     clean-disabled: true
     validate-on-migrate: true
@@ -63,6 +75,9 @@ management:
       probes:
         enabled: true
   health:
+    # El cache es opcional: Redis caido no debe poner la API en DOWN.
+    redis:
+      enabled: false
     livenessstate:
       enabled: true
     readinessstate:
