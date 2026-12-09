@@ -7,7 +7,7 @@ Adaptación a Spring Boot 4.2 / Java 25 (ecosistema hexagonal) del curso de Mehm
 | 01-monolito | Monolito en una app | Hecha |
 | 02 | + base de datos | Pendiente |
 | 03 | + UI | Pendiente |
-| 04 | Monolito modular | Pendiente |
+| 04 | Monolito modular | Analizada (02-monolito-modular/ANALISIS-PREVIO.md), sin código |
 | 05 | + caché | Pendiente |
 | 06 | Microservicios | Pendiente |
 | 07 | Llamadas síncronas | Pendiente |
