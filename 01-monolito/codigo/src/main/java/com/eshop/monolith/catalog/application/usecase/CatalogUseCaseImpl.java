@@ -6,6 +6,7 @@ import com.eshop.monolith.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.monolith.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.monolith.catalog.domain.port.out.ProductRepository;
 import com.eshop.monolith.shared.domain.model.Paged;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,7 @@ public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCas
     }
 
     @Override
+    @Cacheable(cacheNames = "products", key = "#page + '-' + #size")
     @Transactional(readOnly = true)
     public Paged<Product> listProducts(int page, int size) {
         return products.findAll(page, size);

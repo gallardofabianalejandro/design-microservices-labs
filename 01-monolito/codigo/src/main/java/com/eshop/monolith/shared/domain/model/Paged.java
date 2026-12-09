@@ -1,10 +1,12 @@
 package com.eshop.monolith.shared.domain.model;
 
+import java.io.Serializable;
 import java.util.List;
 import java.util.function.Function;
 
 /** Pagina de resultados del dominio (sin Spring Data). {@code page} arranca en 0. */
-public record Paged<T>(List<T> content, int page, int size, long totalElements) {
+public record Paged<T>(List<T> content, int page, int size, long totalElements)
+        implements Serializable {
 
     public Paged {
         content = List.copyOf(content);

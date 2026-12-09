@@ -104,6 +104,38 @@ class ArchitectureTest {
                 .isEmpty();
     }
 
+    /** Un modulo solo se usa desde afuera por su modelo de dominio y sus puertos de entrada (las interfaces con nombre). */
+    @Test
+    void modules_whenUsingEachOther_thenOnlyThroughDomainModelAndInboundPorts() {
+        var classes = new ClassFileImporter()
+                .withImportOption(new ImportOption.DoNotIncludeTests())
+                .importPackages("com.eshop.monolith");
+        var modules = classes.stream()
+                .map(JavaClass::getPackageName)
+                .filter(name -> name.startsWith("com.eshop.monolith."))
+                .map(name -> name.substring("com.eshop.monolith.".length()).split("\\.")[0])
+                .filter(name -> !name.equals("shared"))
+                .distinct()
+                .toList();
+        org.assertj.core.api.Assertions.assertThat(modules).isNotEmpty();
+        for (String module : modules) {
+            var prefix = "com.eshop.monolith." + module;
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackage(prefix + "..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            prefix + ".infrastructure..",
+                            prefix + ".api..",
+                            prefix + ".application..",
+                            prefix + ".domain.port.out..",
+                            prefix + ".domain.exception..")
+                    .because("el modulo '" + module + "' solo expone domain.model y domain.port.in")
+                    .check(classes);
+        }
+    }
+
     @Test
     void taikai_whenCheckingConventions_thenAllPass() {
         Taikai.builder()
