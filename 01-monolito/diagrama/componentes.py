@@ -1,3 +1,4 @@
+# Regla: cada cambio de arquitectura suma una Vista general y un Detalle nuevos; las anteriores no se modifican.
 import base64, html, pathlib, sys
 ICONS=pathlib.Path(__file__).parent/'iconos'
 FILL={'front':('#d5e8d4','#82b366'),'api':('#dae8fc','#6c8ebf'),'app':('#fff2cc','#d6b656'),'port':('#ffffff','#666666'),'infra':('#e1d5e7','#9673a6'),'db':('#f5f5f5','#666666'),'ext':('#ffe6cc','#d79b00'),'group':('#fbfbfb','#999999')}
@@ -28,7 +29,7 @@ class Page:
 
 down='exitX=0.5;exitY=1;entryX=0.5;entryY=0;'
 # Etapa 1
-a=Page('1 Monolito'); a.title('Etapa 1 - Monolito con paginas del servidor (commit e201fe1)')
+a=Page('Detalle Monolito'); a.title('Etapa 1 - Monolito con paginas del servidor (commit e201fe1)')
 nav=a.box('Navegador (paginas HTML + htmx)',370,60,300,50,'front')
 a.box('eshop-monolith (un solo proceso Spring Boot)',20,140,1000,470,'group',True)
 sec=a.box('infrastructure.config\nWebSecurityConfig / OpenSecurityConfig',60,180,260,60,'infra')
@@ -40,7 +41,7 @@ db=a.box('PostgreSQL\nschema public · Flyway V1-V2',420,660,200,90,'db',shape='
 a.link(nav,web,'',exit=down); a.link(sec,web,'protege',True); a.link(web,uc,'domain.port.in',exit=down); a.link(uc,po,exit=down); a.link(ad,po,'implementa',True); a.link(ad,db,'',exit=down)
 
 # Etapa 2
-b=Page('2 Tres capas'); b.title('Etapa 2 - SPA + API REST + PostgreSQL (commit d8f5089)')
+b=Page('Detalle 3 capas'); b.title('Etapa 2 - SPA + API REST + PostgreSQL (commit d8f5089)')
 nav=b.box('Navegador',420,60,260,40,'front')
 spa=b.box('Static Site (Angular 22)\ncatalogo · carrito · checkout · pedidos · login\nAuthService + interceptores\nllama a /api/* por rewrite (mismo origen)',340,130,420,70,'front')
 b.box('API eshop-monolith /api/v1 (por capas)',20,240,1100,490,'group',True)
@@ -54,7 +55,7 @@ db=b.box('PostgreSQL\nschema public · Flyway V1-V4',320,770,200,90,'db',shape='
 b.link(nav,spa,exit=down); b.link(spa,ctl,'',exit=down); b.link(sec,ctl,'protege',True); b.link(ctl,uc,'domain.port.in',exit=down); b.link(uc,po,exit=down); b.link(ad,po,'implementa',True); b.link(se,po,'implementa',True); b.link(ad,db,'',exit=down)
 
 # Etapa 3
-m=Page('3 Monolito modular'); m.title('Etapa 3 - Monolito modular + cache Redis')
+m=Page('Detalle Modulith'); m.title('Etapa 3 - Monolito modular + cache Redis')
 nav=m.box('Navegador',680,60,240,40,'front')
 spa=m.box('Static Site (Angular)\nrewrite /api/* a la API',640,130,320,50,'front')
 api=m.box('API eshop-monolith (un proceso, 1..N instancias)',20,220,1560,430,'group',True)
@@ -82,7 +83,7 @@ pg=m.box('PostgreSQL · Flyway V1-V5\nschemas: identity | catalog | basket | ord
 m.link(api,pg,'cada modulo usa solo su schema',exit='exitX=0.74;exitY=1;entryX=0.5;entryY=0;')
 
 # Vista general
-v=Page('0 Vista general'); v.title('eShop - arquitectura general (etapa 3: monolito modular + cache, desplegado en Render)')
+v=Page('Vista general Modulith'); v.title('eShop - arquitectura general (etapa 3: monolito modular + cache, desplegado en Render)')
 nav=v.card('googlechrome','#4285F4','Navegador','usuario final',40,230,230,80)
 v.box('Render (nube)',330,80,1230,560,'group',True)
 v.icon('render','#000000',1500,92,40)
@@ -115,5 +116,45 @@ i1=v.card('springboot','#6DB33F','instancia 1','misma imagen',1290,725,200,55)
 i2=v.card('springboot','#6DB33F','instancia 2','misma imagen',1290,795,200,55)
 v.link(ng,i1,'',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.5;'); v.link(ng,i2,'',exit='exitX=1;exitY=0.7;entryX=0;entryY=0.5;')
 
+# Vista general de las etapas anteriores
+def entrega(p,y,tests,imagen):
+    p.box('Entrega',40,y,900,170,'group',True)
+    gh=p.card('github','#181717','GitHub','codigo y starters\n(Packages)',70,y+50,250,90)
+    mv=p.card('apachemaven','#C71A36','Maven',tests,380,y+60,200,70)
+    hub=p.card('docker','#2496ED','Docker','imagen eshop-monolith\n'+imagen,640,y+50,270,90)
+    p.link(gh,mv,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); p.link(mv,hub,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+    return gh,hub
+
+v1=Page('Vista general Monolito'); v1.title('eShop - vista general (etapa 1: monolito con paginas del servidor)')
+nav=v1.card('googlechrome','#4285F4','Navegador','paginas HTML',40,250,230,80)
+api=v1.box('eshop-monolith (un solo proceso)',360,90,520,500,'group',True)
+v1.card('springboot','#6DB33F','Spring Boot 4.2','arquitectura hexagonal por capas',380,130,480,70)
+v1.card('thymeleaf','#005F0F','Thymeleaf','paginas generadas en el servidor',380,215,230,80)
+v1.card('htmx','#3366CC','htmx','fragmentos sin recargar',630,215,230,80)
+v1.box('<b>Casos de uso</b>\ncatalogo · carrito · checkout',380,320,480,60,'app')
+v1.box('<b>Puertos y adaptadores JPA</b>\nproductos · carritos · pedidos',380,400,480,60,'infra')
+v1.card('openjdk','#437291','Java 25','virtual threads',380,490,230,60,'#888888')
+v1.card('flyway','#CC0200','Flyway','migraciones V1-V2',630,490,230,60,'#888888')
+pg=v1.card('postgresql','#4169E1','PostgreSQL','un solo schema (public)',980,380,260,90)
+v1.link(nav,api,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.4;'); v1.link(api,pg,'JDBC',exit='exitX=1;exitY=0.67;entryX=0;entryY=0.5;')
+gh,hub=entrega(v1,640,'build + tests','(un solo artefacto)')
+
+v2=Page('Vista general 3 capas'); v2.title('eShop - vista general (etapa 2: SPA + API REST + PostgreSQL, desplegado en Render)')
+nav=v2.card('googlechrome','#4285F4','Navegador','usuario final',40,230,230,80)
+v2.box('Render (nube)',330,80,1230,560,'group',True); v2.icon('render','#000000',1500,92,40)
+spa=v2.card('angular','#DD0031','Static Site - Angular 22','Tailwind 4 · catalogo, carrito,\ncheckout, pedidos, login\nrewrite /api/* (mismo origen)',360,215,290,110)
+api=v2.box('Web Service eshop-monolith (imagen Docker · plan free)',720,120,520,490,'group',True)
+v2.card('springboot','#6DB33F','Spring Boot 4.2','arquitectura hexagonal por capas · /api/v1\nETag · Idempotency-Key · RFC 9457',740,160,480,80)
+v2.card('jsonwebtokens','#000000','Seguridad','JWT en memoria + refresh en cookie HttpOnly',740,255,480,60,'#888888')
+v2.box('<b>Casos de uso</b>\nidentidad · catalogo · carrito · checkout',740,340,480,60,'app')
+v2.box('<b>Puertos y adaptadores</b>\nJPA · BCrypt · JWT · idempotencia',740,420,480,60,'infra')
+v2.card('openjdk','#437291','Java 25','virtual threads',740,525,230,60,'#888888')
+v2.card('flyway','#CC0200','Flyway','migraciones V1-V4',990,525,230,60,'#888888')
+pg=v2.card('postgresql','#4169E1','PostgreSQL 18','un solo schema (public)',1290,370,250,90)
+v2.link(nav,spa,'HTTPS',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v2.link(spa,api,'/api/*',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.31;')
+v2.link(api,pg,'JDBC',exit='exitX=1;exitY=0.6;entryX=0;entryY=0.5;')
+gh,hub=entrega(v2,690,'build + 116 tests','en Docker Hub (Jib)')
+v2.link(hub,api,'despliegue',exit='exitX=0.78;exitY=0;entryX=0.18;entryY=1;'); v2.link(gh,spa,'build del front',True,exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v,a,b,m]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v1,v2,v,a,b,m]))+'</mxfile>',encoding='utf-8')
