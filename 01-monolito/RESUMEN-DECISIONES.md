@@ -30,6 +30,7 @@ Por qué cada decisión de la etapa 2:
 - **Un schema por módulo** (migración V5). `idempotency_keys` queda en `public` hasta publicar el starter con tabla configurable.
 - **Cache en la capa application**; si Redis cae se lee de la base y la salud sigue `UP`.
 - **Escalado** probado en local con `compose.scale.yml` (2 instancias tras nginx). En Render exige plan pago.
+- **En Render**: etapa 3 desplegada (cache en un Key Value gratis). Timeouts de Redis en 5 s: la primera conexión del plan free tardó ~3,6 s.
 
 ## Equivalencias con el curso (.NET)
 | .NET | Acá |
@@ -67,4 +68,4 @@ Por qué cada decisión de la etapa 2:
 - `starters-y-cobertura.pdf`: starters usados y qué le falta al ecosistema.
 
 ## Verificado y no verificado
-Verificado (2026-12-09): 124 tests de la API (PostgreSQL y Redis reales), 14 e2e de Playwright y compose con 2 instancias. La etapa 2 se probó a mano en Render. No verificado: etapa 3 desplegada en Render, latencia del rewrite y arranque en frío, Grafana.
+Verificado (2026-12-09): 124 tests de la API (PostgreSQL y Redis reales), 14 e2e de Playwright y compose con 2 instancias. Las etapas 2 y 3 se probaron a mano en Render. No verificado: persistencia de los datos previos a V5 en Render, latencia del rewrite y arranque en frío, Grafana.

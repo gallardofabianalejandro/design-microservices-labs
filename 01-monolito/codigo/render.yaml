@@ -60,6 +60,11 @@ services:
           type: keyvalue
           name: eshop-cache
           property: port
+      # La primera conexion en el plan free tardo ~3,6 s; con el limite por defecto (500 ms) se perdia.
+      - key: SPRING_DATA_REDIS_CONNECT_TIMEOUT
+        value: "5s"
+      - key: SPRING_DATA_REDIS_TIMEOUT
+        value: "5s"
       # Pool chico: la base free de Render admite pocas conexiones.
       - key: DB_POOL_SIZE
         value: "5"
