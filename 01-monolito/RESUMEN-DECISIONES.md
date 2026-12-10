@@ -63,6 +63,7 @@ Por qué cada decisión de la etapa 2:
 - El archetype no genera front separado ni `render.yaml` de Static Site (SDD-012).
 
 ## Documentos
+- `diagrama/componentes.drawio` (una página por etapa, con PNG): componentes y relaciones; se regenera con `diagrama/componentes.py`.
 - `historial-arquitectura.pdf`: etapas, decisiones con pros y contras, desafios y soluciones (se regenera en cada etapa).
 - `diagrama/evolucion-3-capas.drawio|png` y `diagrama/infografia-evolucion.png` (fuente: `evolucion-3-capas.html`).
 - `starters-y-cobertura.pdf`: starters usados y qué le falta al ecosistema.
