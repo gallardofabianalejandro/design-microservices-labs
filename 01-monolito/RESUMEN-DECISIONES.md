@@ -63,6 +63,8 @@ Por qué cada decisión de la etapa 2:
 - El archetype no genera front separado ni `render.yaml` de Static Site (SDD-012).
 
 ## Documentos
+- `diagrama/arquitectura-general-{1-monolito,2-tres-capas,3-modulith}.png`: vista general con íconos de cada etapa. Cada cambio de arquitectura suma una nueva, sin modificar las anteriores.
+- `diagrama/componentes.drawio` (vista general y una página por etapa, con PNG): componentes y relaciones; se regenera con `diagrama/componentes.py`.
 - `historial-arquitectura.pdf`: etapas, decisiones con pros y contras, desafios y soluciones (se regenera en cada etapa).
 - `diagrama/evolucion-3-capas.drawio|png` y `diagrama/infografia-evolucion.png` (fuente: `evolucion-3-capas.html`).
 - `starters-y-cobertura.pdf`: starters usados y qué le falta al ecosistema.
