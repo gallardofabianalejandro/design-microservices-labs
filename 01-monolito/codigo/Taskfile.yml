@@ -151,6 +151,21 @@ tasks:
     cmds:
       - docker compose logs -f
 
+  scale_up:
+    desc: "Escalado en local (nginx + 2 instancias). LB=round-robin|least-conn|ip-hash|ponderado|hash|una API_CPUS=0.5"
+    cmds:
+      - docker compose -f compose.scale.yml up -d {{if eq .LB "una"}}postgres redis api-1 nginx{{end}}
+
+  load:
+    desc: "Prueba de carga con k6 contra scale_up. VUS=40 DURATION=60s"
+    cmds:
+      - docker compose -f compose.scale.yml run --rm k6
+
+  scale_down:
+    desc: Baja el entorno de escalado y borra sus datos
+    cmds:
+      - docker compose -f compose.scale.yml --profile load down -v
+
   k8s_apply:
     desc: Aplica los manifests kustomize (deployment/base)
     cmds:

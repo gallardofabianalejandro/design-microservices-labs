@@ -157,7 +157,19 @@ Perfil activo `local` con Docker corriendo (el postgres de `compose.yml` arranca
 - Módulos `catalog`, `basket`, `ordering`, `identity` y `shared` (Spring Modulith): se llaman solo por `domain.model` y `domain.port.in`. Cada uno tiene su schema en PostgreSQL (migración V5).
 - El catálogo se cachea 5 minutos (`CACHE_TTL`). En memoria por defecto; Redis con `CACHE_TYPE=redis`, `REDIS_HOST` y `REDIS_PORT`. Si Redis falla se lee de la base.
 - Para ver la cache en los logs: `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CACHE=TRACE` (solo para diagnosticar).
-- Dos instancias tras nginx: `docker compose -p eshop-scale -f compose.scale.yml up` (puerto 8088, usa la imagen `gallardofabian/eshop-monolith:latest`).
+- Escalado: ver la sección siguiente.
+
+## Escalado en local (nginx + k6)
+
+```bash
+task scale_up                     # nginx + 2 instancias en http://localhost:8088
+task load                         # carga con k6 (VUS=40 DURATION=60s WARMUP_SECONDS=60)
+LB=hash task scale_up             # round-robin | least-conn | ip-hash | ponderado | hash | una
+API_CPUS=1.0 task scale_up        # escalado vertical (por instancia; por defecto 0.5)
+task scale_down
+```
+
+Usa la imagen publicada `gallardofabian/eshop-monolith:latest`. Resultados en `../RESUMEN-DECISIONES.md`.
 
 ## Arrancar con AOT cache (Java 25)
 
