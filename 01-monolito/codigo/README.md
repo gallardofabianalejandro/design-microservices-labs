@@ -152,6 +152,13 @@ Usar los scripts de `npm run`: `npx` falla en esta ruta porque tiene un `&`.
 
 Perfil activo `local` con Docker corriendo (el postgres de `compose.yml` arranca solo). En `local` el registro esta abierto: crear una cuenta desde el front (`/register`).
 
+## Módulos, cache y escalado
+
+- Módulos `catalog`, `basket`, `ordering`, `identity` y `shared` (Spring Modulith): se llaman solo por `domain.model` y `domain.port.in`. Cada uno tiene su schema en PostgreSQL (migración V5).
+- El catálogo se cachea 5 minutos (`CACHE_TTL`). En memoria por defecto; Redis con `CACHE_TYPE=redis`, `REDIS_HOST` y `REDIS_PORT`. Si Redis falla se lee de la base.
+- Para ver la cache en los logs: `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CACHE=TRACE` (solo para diagnosticar).
+- Dos instancias tras nginx: `docker compose -p eshop-scale -f compose.scale.yml up` (puerto 8088, usa la imagen `gallardofabian/eshop-monolith:latest`).
+
 ## Arrancar con AOT cache (Java 25)
 
 ```powershell

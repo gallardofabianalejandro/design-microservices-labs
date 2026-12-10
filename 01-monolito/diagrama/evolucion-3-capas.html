@@ -1,6 +1,6 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Por que evolucionamos a 3 capas</title>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Por que evolucionamos: de monolito a monolito modular</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:980px;margin:32px auto;padding:0 16px;color:#0b2227;background:#f3fbfa}h1{margin-bottom:4px}h2{margin-top:36px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.card{background:#fff;border:1px solid #d0e7e6;border-radius:12px;padding:16px}.p{border-left:6px solid #b42318}.s{border-left:6px solid #10b981}.k{font-weight:700}small{color:#48646a}</style></head><body>
-<h1>Del monolito a 3 capas</h1><small>Lab 1 · eShop · por que cambiamos y que decidimos</small>
+<h1>Del monolito a 3 capas y a monolito modular</h1><small>Lab 1 · eShop · por que cambiamos y que decidimos</small>
 <h2>Los problemas</h2><div class="row">
 <div class="card p"><span class="k">1. Datos que se pierden</span><br>Todo vivia en memoria: reiniciar el servidor borraba carritos y pedidos. → PostgreSQL + Flyway.</div>
 <div class="card p"><span class="k">2. Presentacion pegada al backend</span><br>Las paginas salian del mismo proceso: no se podia desplegar, escalar ni reemplazar el front, ni servir a otro cliente (movil, banco).</div>
@@ -8,10 +8,19 @@
 <div class="card p"><span class="k">4. Pedidos duplicados</span><br>Un doble clic o una respuesta perdida creaba dos pedidos del mismo carrito.</div></div>
 <h2>Las decisiones</h2><div class="row">
 <div class="card s"><span class="k">SPA Angular + API stateless</span><br>Cada capa se despliega y escala sola. El contrato (OpenAPI) es el acuerdo entre ambas y un test lo vigila.</div>
-<div class="card s"><span class="k">Rewrite en el Static Site</span><br>El navegador ve un solo origen: la cookie de refresh SameSite=Strict funciona y no hace falta CORS. (A medir en Render real.)</div>
+<div class="card s"><span class="k">Rewrite en el Static Site</span><br>El navegador ve un solo origen: la cookie de refresh SameSite=Strict funciona y no hace falta CORS. (Latencia del proxy sin medir.)</div>
 <div class="card s"><span class="k">JWT en memoria + refresh en cookie HttpOnly</span><br>Un XSS no puede leer el token; recargar no cierra la sesion.</div>
 <div class="card s"><span class="k">ETag / If-Match (428 · 412 · 409)</span><br>El servidor detecta el cambio ajeno y el front recarga el carrito y avisa.</div>
 <div class="card s"><span class="k">Idempotency-Key + transaccion unica</span><br>Reintentar devuelve el mismo pedido; la misma clave con otra direccion se rechaza.</div>
 <div class="card s"><span class="k">Errores RFC 9457 con errorCode</span><br>El front decide por codigo estable, no por texto.</div></div>
+<h2>Etapa 3: los problemas</h2><div class="row">
+<div class="card p"><span class="k">5. Un solo bloque</span><br>Cualquier clase podia usar cualquier otra: sin limites entre catalogo, carrito y pedidos.</div>
+<div class="card p"><span class="k">6. Lecturas repetidas</span><br>El mismo catalogo se leia de la base en cada visita.</div>
+<div class="card p"><span class="k">7. Una sola instancia</span><br>Habia que demostrar que la API puede correr en varias.</div></div>
+<h2>Etapa 3: las decisiones</h2><div class="row">
+<div class="card s"><span class="k">Modulos con puertos</span><br>catalog, basket, ordering e identity se llaman por interfaces, en el mismo proceso. Un test falla si se cruza el limite.</div>
+<div class="card s"><span class="k">Un schema por modulo</span><br>Misma base y misma transaccion, con las tablas separadas (migracion V5).</div>
+<div class="card s"><span class="k">Cache Redis del catalogo</span><br>5 minutos; si Redis falla se lee de la base. Medido en Render: 3,8 s la primera lectura y 0,1 s desde la cache.</div>
+<div class="card s"><span class="k">Escalado horizontal</span><br>2 instancias tras nginx, probado en local con compose.</div></div>
 <h2>Que sigue</h2><div class="card">Llevar esta forma al ecosistema como opcion <code>spa-standalone</code> del archetype (SDD-012) para reutilizarla en el banco u otros clientes. Referencia: este lab.</div>
 </body></html>
