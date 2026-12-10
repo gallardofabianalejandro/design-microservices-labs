@@ -9,7 +9,8 @@ Adaptación a Spring Boot 4.2 / Java 25 (ecosistema hexagonal) del curso de Mehm
 | 03 | + UI | Hecha (en 01-monolito: SPA Angular + API v1) |
 | 04 | Monolito modular | Hecha (en 01-monolito/codigo; análisis en 02-monolito-modular/ANALISIS-PREVIO.md) |
 | 05 | + caché | Hecha (Redis para el catálogo) |
-| 06 | Microservicios | Pendiente |
+| Escalado | Escalado vertical y horizontal, balanceador | Hecha (en 01-monolito/codigo: nginx + k6) |
+| 06 | Microservicios | Pendiente (análisis en 03-microservicios/ANALISIS-PREVIO.md) |
 | 07 | Llamadas síncronas | Pendiente |
 | 08 | API gateway | Pendiente |
 | 09 | Asíncrono con RabbitMQ | Pendiente |

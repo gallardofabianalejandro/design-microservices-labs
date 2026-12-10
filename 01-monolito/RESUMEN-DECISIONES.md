@@ -71,3 +71,25 @@ Por qué cada decisión de la etapa 2:
 
 ## Verificado y no verificado
 Verificado (2026-12-09): 124 tests de la API (PostgreSQL y Redis reales), 14 e2e de Playwright y compose con 2 instancias. Las etapas 2 y 3 se probaron a mano en Render. No verificado: persistencia de los datos previos a V5 en Render, latencia del rewrite y arranque en frío, Grafana.
+
+## Etapa 4: escalado horizontal (clases 29-34)
+
+**Problema:** una sola instancia tiene un techo de peticiones. **Decisión:** varias instancias iguales detrás de un balanceador (nginx), sin cambiar código, porque la API no guarda sesión en memoria.
+
+Medido en local (k6, 40 usuarios virtuales, 60 s de medición tras 60 s de calentamiento, una corrida por caso, 0 errores):
+
+| Caso | Peticiones/s | p95 |
+|---|---|---|
+| 1 instancia, 0,5 CPU | 49 | 1,31 s |
+| 1 instancia, 1 CPU | 166 | 0,42 s |
+| 2 instancias, 0,5 CPU | 54 | 1,88 s |
+| 2 instancias, 1 CPU | 335 | 0,32 s |
+| 1 instancia, 0,5 CPU, 3 min de calentamiento | 83 | 0,88 s |
+| 2 instancias, 0,5 CPU, 3 min de calentamiento | 144 | 0,76 s |
+
+- **Vertical (clase 30):** duplicar la CPU de una instancia rinde más que duplicarlo con instancias chicas: con 0,5 CPU la JVM pasa la prueba compilando y recolectando memoria. Tiene techo y deja un solo punto de falla.
+- **Horizontal:** con 1 CPU por instancia, la segunda duplica el rendimiento.
+- **Algoritmos (clase 31):** round robin y least_conn repartieron 50/50; el ponderado 3 a 1; `ip_hash` mandó todo a una instancia (todas las peticiones salían de la misma IP); el hash consistente por token fija cada usuario a una instancia.
+- **Sesión pegajosa:** no hace falta, porque no hay sesión en el servidor.
+- **Failover:** al detener `api-2` con carga falló 1 de 23.572 peticiones, un `POST` de pedido (nginx no reintenta peticiones no idempotentes). El cliente lo repite con la misma `Idempotency-Key`.
+- **Límites de la prueba:** todo corre en una misma máquina (el generador de carga compite por CPU) y PostgreSQL es uno solo: no mide el escalado de la base.
