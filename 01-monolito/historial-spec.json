@@ -1,0 +1,949 @@
+{
+ "title": "Historial de arquitectura — lab 1 (eShop)",
+ "subtitle": "De monolito con páginas a 3 capas, monolito modular con cache y escalado horizontal · actualizado 2026-12-11",
+ "output": "Historial-arquitectura-unidad-1",
+ "sections": [
+  {
+   "heading": "1. Resumen de la evolución",
+   "paragraphs": [
+    "El lab 1 del curso \"Design Microservices Architecture with Patterns & Principles\" se construyó en Spring Boot 4.2 / Java 25 con arquitectura hexagonal. Evolucionó en cuatro etapas; cada una resolvió un problema concreto de la anterior. Las fichas de beneficios, límites y condiciones de uso están en las secciones 9 y 10."
+   ],
+   "table": {
+    "headers": [
+     "Etapa",
+     "Qué era",
+     "Problema que apareció",
+     "Cómo se resolvió"
+    ],
+    "col_widths_mm": [
+     22,
+     48,
+     50,
+     55
+    ],
+    "rows": [
+     [
+      "1",
+      "Monolito con páginas del servidor (Thymeleaf + htmx), datos en memoria, usuario fijo",
+      "Los datos se perdían al reiniciar el servidor",
+      "Etapa 1b"
+     ],
+     [
+      "1b",
+      "Misma app con datos en PostgreSQL (JPA + Flyway V1–V2)",
+      "La presentación seguía pegada al backend: no se despliega, escala ni reemplaza por separado ni sirve a otros clientes",
+      "Etapa 2"
+     ],
+     [
+      "2",
+      "SPA Angular (Static Site) + API REST stateless /api/v1 + PostgreSQL (Flyway V1–V4)",
+      "Ver sección de desafíos",
+      "Desplegada en Render: front y API validados"
+     ],
+     [
+      "3",
+      "Monolito modular (catalog, basket, ordering, identity) + schema por módulo + cache Redis",
+      "Un solo bloque sin límites; lecturas repetidas del catálogo",
+      "Hecha y desplegada en Render"
+     ],
+     [
+      "4",
+      "2 instancias iguales detrás de nginx, medidas con k6",
+      "Techo de una instancia y un solo punto de falla",
+      "Probada en local (en Render exige plan pago)"
+     ]
+    ]
+   },
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/01-monolito/diagrama/evolucion-3-capas.png",
+    "width_mm": 175,
+    "caption": "Evolución de la arquitectura: etapas 1, 1b, 2 y 3 (la etapa 4 está en la sección 8)"
+   }
+  },
+  {
+   "heading": "2. Decisiones de la etapa 2: pros y contras",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Decisión",
+     "Por qué",
+     "Pros",
+     "Contras / costo"
+    ],
+    "col_widths_mm": [
+     34,
+     42,
+     50,
+     50
+    ],
+    "rows": [
+     [
+      "Front SPA separado (Static Site)",
+      "Desacoplar presentación y backend (3 capas)",
+      "Se despliega y escala solo; reemplazable; sirve a otros clientes; casi sin costo",
+      "Dos despliegues que operar; hay que resolver cómo se comunican"
+     ],
+     [
+      "Rewrite /api/* en el Static Site (mismo origen)",
+      "La cookie de refresh es SameSite=Strict y onrender.com está en la Public Suffix List: subdominios distintos no la comparten",
+      "Sin CORS; cookie funciona; menos superficie de seguridad",
+      "Un salto extra de proxy; la URL pública de la API va escrita en render.yaml; cold start visible"
+     ],
+     [
+      "Contrato OpenAPI escrito a mano + test de contrato",
+      "Que front y API no diverjan sin que nadie lo note",
+      "El contrato manda; un test falla si cambian las operaciones",
+      "Hoy compara operaciones, no esquemas; el cliente TypeScript es manual"
+     ],
+     [
+      "JWT en memoria + refresh en cookie HttpOnly",
+      "Un XSS no debe poder leer el token",
+      "Sesión sobrevive al reload; token no expuesto",
+      "Más piezas (interceptores, refresh con X-Requested-With)"
+     ],
+     [
+      "ETag / If-Match obligatorio en el carrito (@Version)",
+      "Dos pestañas se pisaban en silencio",
+      "Detecta cambios ajenos (428/412/409); el front recarga y avisa",
+      "Cada mutación debe llevar la versión; más lógica en el cliente"
+     ],
+     [
+      "Idempotency-Key + una sola transacción en el checkout",
+      "Doble clic o respuesta perdida duplicaba pedidos",
+      "Reintentar devuelve el mismo pedido; misma clave con otra dirección se rechaza",
+      "Tabla y huella SHA-256 extra; el cliente debe generar y conservar la clave"
+     ],
+     [
+      "Errores RFC 9457 con errorCode estable",
+      "El front decide por código, no por texto",
+      "Mensajes consistentes y testeables",
+      "Hoy el lab arma el handler; falta llevarlo al starter de errores"
+     ],
+     [
+      "Montos como string decimal y paginación con tope",
+      "Evitar pérdida de precisión y respuestas sin límite",
+      "Exactitud; respuestas acotadas",
+      "El front trata los montos como texto"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "3. Desafíos y cómo se resolvieron",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Desafío",
+     "Causa",
+     "Solución"
+    ],
+    "col_widths_mm": [
+     50,
+     55,
+     70
+    ],
+    "rows": [
+     [
+      "Render: no se podía crear la base",
+      "La cuenta admite una sola base gratuita (student-db ocupaba el cupo)",
+      "Se liberó el cupo y se reutiliza eshop-db; Flyway migra sobre los datos existentes"
+     ],
+     [
+      "La cookie de refresh no cruzaba entre front y API",
+      "SameSite=Strict + onrender.com en la Public Suffix List",
+      "Rewrite de /api/* en el Static Site: un solo origen, sin CORS"
+     ],
+     [
+      "El rewrite no llegaba a la API",
+      "Render asignó a la API la URL con sufijo (eshop-monolith-q5eb) y el blueprint apuntaba a la sin sufijo",
+      "Se corrigió render.yaml con la URL real (PR #3)"
+     ],
+     [
+      "La clave de idempotencia no sobrevivía a un reinicio",
+      "La autoconfiguración de persistence perdía contra el IdempotencyStore en memoria del core (hallazgo del test de reinicio)",
+      "Test RED y arreglo en el starter (beforeName=CoreAutoConfiguration); el lab instancia el store JDBC mientras tanto"
+     ],
+     [
+      "Dos pestañas pisaban el carrito",
+      "Leer-modificar-guardar sin control de concurrencia",
+      "@Version + ETag/If-Match; test con dos hilos y e2e con dos pestañas"
+     ],
+     [
+      "Pedidos duplicados",
+      "Sin idempotencia ni atomicidad",
+      "Idempotency-Key, huella del cuerpo y transacción única; e2e con respuesta perdida"
+     ],
+     [
+      "Tests e2e inestables",
+      "Carreras de navegación (ir a otra página antes de terminar el login/registro)",
+      "Esperar una señal visible (botón Salir, URL /login) antes de continuar"
+     ],
+     [
+      "Angular 22 no corre con el Node del sistema",
+      "Pide Node >= 22.22 / 24.15; el equipo tiene 22.17",
+      "Node 24 aislado fuera del PATH; variable NODE_FRONT en la config de Playwright"
+     ],
+     [
+      "npm/npx fallan en la ruta del proyecto",
+      "El \"&\" en \"Patterns & Principles\" rompe los .cmd",
+      "Ejecutar node node_modules/.../ng.js directamente"
+     ],
+     [
+      "spotless:apply reformateaba decenas de archivos y el pom",
+      "Formato distinto al del código existente",
+      "Se revirtió; regla: no correr spotless:apply"
+     ],
+     [
+      "Productos sin imagen",
+      "El catálogo guarda solo nombres de archivo y el repo nunca tuvo imágenes",
+      "9 ilustraciones SVG provisorias servidas por nombre; fotos reales pendientes"
+     ],
+     [
+      "Docker \"Virtualization support not detected\"",
+      "Motor colgado",
+      "Cerrar Docker y WSL y relanzar; al terminar se cierran ambos"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "4. Verificación",
+   "paragraphs": [
+    "Etapa 3: 124 tests de la API en verde (con PostgreSQL y Redis reales), 14 e2e de Playwright y compose con 2 instancias detrás de nginx: migraciones V1–V5 una sola vez, reparto alternado, cache en Redis y respuestas 200 con Redis apagado. Starter persistence: 26 tests.",
+    "Render (2026-12-09): etapa 3 desplegada, migración V5 aplicada y cache conectada. Primera lectura del catálogo 3,8 s (abre la conexión y lee la base), desde Redis 0,1 s. El límite de 500 ms hacía fallar la primera conexión y se subió a 5 s. No se midió la latencia del rewrite ni el arranque en frío."
+   ]
+  },
+  {
+   "heading": "5. Infografía: por qué evolucionamos",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/01-monolito/diagrama/infografia-evolucion.png",
+    "width_mm": 122,
+    "caption": "Problemas encontrados y decisiones tomadas (fuente: evolucion-3-capas.html)"
+   }
+  },
+  {
+   "heading": "6. Etapa 3: monolito modular, cache y escalado",
+   "page_break": true,
+   "paragraphs": [
+    "Módulos catalog, basket, ordering, identity y shared (Spring Modulith). Se hablan solo por domain.model y domain.port.in; cada uno tiene su schema."
+   ],
+   "table": {
+    "headers": [
+     "Tema",
+     "Qué había antes de la etapa 3",
+     "Qué faltaba entonces"
+    ],
+    "col_widths_mm": [
+     38,
+     72,
+     65
+    ],
+    "rows": [
+     [
+      "Módulos con límites",
+      "Opción modules del archetype: Spring Modulith, jMolecules, new_module, eventos, arch_check",
+      "Reorganizar el lab en catalog / basket / ordering"
+     ],
+     [
+      "Schema de BD por módulo",
+      "Nada: el archetype no genera schemas",
+      "Flyway por módulo, @Table(schema) y test de aislamiento (hueco del ecosistema)"
+     ],
+     [
+      "Cache (output caching)",
+      "Starter redis: CacheConfig con @EnableCaching y Redis, DistributedLock",
+      "Convención de cache en application + Cache-Control/ETag en GET y invalidación"
+     ],
+     [
+      "Escalar horizontalmente",
+      "API stateless (JWT, carrito e idempotencia en BD)",
+      "Probarlo: 2+ instancias tras balanceador"
+     ],
+     [
+      "Render",
+      "Static Site + API + PostgreSQL",
+      "Key Value gratis (25 MB, en memoria, se pierde al reiniciar); más de 1 instancia solo en planes pagos: se demuestra local con compose"
+     ]
+    ]
+   },
+   "bullets": [
+    "Cache en la capa application (@Cacheable), no en el controller. Si Redis falla se lee de la base y la salud sigue UP.",
+    "La migración V5 mueve las tablas a los schemas. idempotency_keys queda en public hasta publicar el starter con tabla configurable.",
+    "Desafío: los tests WebMvc no cargaban ProblemFactory (ahora en shared) y un SQL de test no tenía schema. Se corrigieron los tests.",
+    "Desafío: el test de Redis dependía del orden (apagaba el contenedor) y leía antes de que la escritura asíncrona llegara. Ahora usa pause/unpause y Awaitility.",
+    "Desafío: nginx mandaba todo a una instancia porque cada worker llevaba su turno. Se resolvió con zone en el upstream.",
+    "Desafío: en Render la primera conexión a Redis tardó ~3,6 s y superó el límite de 500 ms. La API siguió leyendo de la base; se subieron los timeouts en render.yaml."
+   ]
+  },
+  {
+   "heading": "7. Pendiente y próximos pasos",
+   "bullets": [
+    "Opción spa-standalone del archetype (SDD-012, aprobada, sin implementar).",
+    "Helpers de ETag/If-Match e Idempotency-Key en los starters; jwt-auth sigue siendo en parte código generado (ADR-013).",
+    "Cliente TypeScript generado desde openapi.yaml y validación de respuestas contra el esquema.",
+    "Medir el rewrite en Render (latencia y arranque en frío) y el efecto del cache con k6.",
+    "Producción real: apagar el registro abierto y springdoc; fotos reales de producto.",
+    "Job de CI para el front.",
+    "Siguiente unidad: microservicios (separar catalog primero; solo análisis).",
+    "Hecho desde la versión anterior: datos en Render verificados tras V5, opción module-schemas y convención de Cache-Control en el archetype, escalado local (SDD-014), ecosistema 2.7.2."
+   ]
+  },
+  {
+   "heading": "8. Etapa 4: escalado horizontal con balanceador",
+   "paragraphs": [
+    "La API no guarda sesión: se agregan instancias detrás de nginx sin cambiar código. Medido con k6 (40 usuarios, 60 s, 0 errores). Al detener una instancia con carga falló 1 de 23.572 peticiones (un POST)."
+   ],
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/01-monolito/diagrama/arquitectura-general-4-escalado.png",
+    "width_mm": 170
+   },
+   "table": {
+    "headers": [
+     "Caso",
+     "Pet/s",
+     "p95"
+    ],
+    "col_widths_mm": [
+     100,
+     35,
+     35
+    ],
+    "rows": [
+     [
+      "1 instancia, 0,5 CPU",
+      "49",
+      "1,31 s"
+     ],
+     [
+      "1 instancia, 1 CPU",
+      "166",
+      "0,42 s"
+     ],
+     [
+      "2 instancias, 0,5 CPU",
+      "54",
+      "1,88 s"
+     ],
+     [
+      "2 instancias, 1 CPU",
+      "335",
+      "0,32 s"
+     ]
+    ]
+   },
+   "page_break": true
+  },
+  {
+   "heading": "9. Ref card: resumen de cada implementación",
+   "page_break": true,
+   "paragraphs": [
+    "Vista rápida. Los beneficios y límites son criterio general; solo es medido lo que figura en la fila \"En el lab\" de cada ficha."
+   ],
+   "table": {
+    "headers": [
+     "Implementación",
+     "Resuelve",
+     "No resuelve",
+     "¿Imprescindible?"
+    ],
+    "col_widths_mm": [
+     42,
+     40,
+     48,
+     40
+    ],
+    "rows": [
+     [
+      "1 PostgreSQL",
+      "Pérdida de datos",
+      "Acoplamiento, capacidad",
+      "Sí, con datos reales"
+     ],
+     [
+      "2 Tres capas",
+      "Front pegado al back",
+      "Backend en bloque",
+      "Depende"
+     ],
+     [
+      "3 JWT + cookie",
+      "Sesión sin estado",
+      "Revocación inmediata",
+      "Autenticar sí, JWT no"
+     ],
+     [
+      "4 ETag / If-Match",
+      "Cambios pisados",
+      "Duplicados al crear",
+      "Si perder un cambio cuesta"
+     ],
+     [
+      "5 Idempotency-Key",
+      "Pedidos duplicados",
+      "Concurrencia",
+      "Sí en pagos y pedidos"
+     ],
+     [
+      "6 Monolito modular",
+      "Código sin límites",
+      "Escala y despliegue por módulo",
+      "No, recomendable"
+     ],
+     [
+      "7 Schema por módulo",
+      "Datos mezclados",
+      "Una sola base",
+      "No, recomendable"
+     ],
+     [
+      "8 Redis",
+      "Lecturas repetidas",
+      "Escrituras, dato viejo",
+      "No, optimización"
+     ],
+     [
+      "9 Cache HTTP",
+      "Peticiones repetidas",
+      "Invalidación desde el servidor",
+      "No"
+     ],
+     [
+      "10 Vertical",
+      "Instancia chica",
+      "Techo y punto único de falla",
+      "No, primer paso"
+     ],
+     [
+      "11 Horizontal",
+      "Techo de una instancia",
+      "Base de datos y despliegue conjunto",
+      "Si hay que seguir disponible"
+     ]
+    ]
+   },
+   "bullets": [
+    "Orden sugerido: medir y corregir consultas; escalar vertical; cache solo si la base es el cuello; sacar el estado del proceso y escalar horizontal; separar servicios cuando haga falta desplegar o escalar partes por separado.",
+    "Lo que queda sin resolver tras la etapa 4: desplegar y escalar módulos por separado, y una base única. Lo primero lo abre la unidad de microservicios (todavía sin código)."
+   ]
+  },
+  {
+   "heading": "10. Fichas",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 1",
+     "Persistencia en PostgreSQL + migraciones Flyway"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Los datos sobreviven a reinicios; esquema versionado y repetible; transacciones. Habilita tener varias instancias."
+     ],
+     [
+      "Lo que NO mejora",
+      "No separa front y back, no pone límites entre partes del código, no aumenta la capacidad."
+     ],
+     [
+      "Cuándo sí",
+      "Cualquier dato que no se puede perder (usuarios, pedidos, pagos)."
+     ],
+     [
+      "Cuándo no",
+      "Prototipos o demos descartables; datos que se pueden recalcular."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí, apenas hay datos de un usuario real."
+     ],
+     [
+      "Prerrequisitos",
+      "Base disponible, migraciones desde la V1, backups, secretos fuera del repo."
+     ],
+     [
+      "Costo",
+      "Operar una base; cada cambio de esquema es una migración. La base gratis de Render vence a los 30 días."
+     ],
+     [
+      "En el lab",
+      "PostgreSQL + Flyway V1 a V5; test que reinicia y comprueba que los datos siguen."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": false,
+   "table": {
+    "headers": [
+     "Ficha 2",
+     "3 capas: SPA + API REST + base de datos"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Front y back se despliegan, escalan y reemplazan por separado; la API sirve a otros clientes (móvil, terceros)."
+     ],
+     [
+      "Lo que NO mejora",
+      "El backend sigue siendo un bloque: no hay límites internos ni más capacidad. Suma un salto de red y no arregla consultas lentas."
+     ],
+     [
+      "Cuándo sí",
+      "Pantallas con mucha interacción, más de un cliente o equipos de front y back distintos."
+     ],
+     [
+      "Cuándo no",
+      "Sitio interno o CRUD chico de un solo equipo: páginas del servidor (Thymeleaf + htmx) es más simple."
+     ],
+     [
+      "¿Imprescindible?",
+      "No. Depende de cuántos clientes y equipos haya."
+     ],
+     [
+      "Prerrequisitos",
+      "Contrato (OpenAPI) y test que lo vigile, decisión de CORS o mismo origen, estrategia de autenticación."
+     ],
+     [
+      "Costo",
+      "Dos despliegues, dos juegos de herramientas y tests e2e."
+     ],
+     [
+      "En el lab",
+      "Angular en Static Site + /api/v1; rewrite al mismo origen."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 3",
+     "JWT en memoria + refresh en cookie HttpOnly"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "La API no guarda sesión (cualquier instancia atiende); un XSS no puede leer el refresh token."
+     ],
+     [
+      "Lo que NO mejora",
+      "No revoca tokens: logout borra la cookie, pero un token ya copiado vale hasta vencer. No evita el XSS en sí."
+     ],
+     [
+      "Cuándo sí",
+      "SPA o varios clientes contra una API que escala en varias instancias."
+     ],
+     [
+      "Cuándo no",
+      "Una sola app con páginas del servidor (la sesión clásica alcanza). Si hace falta cortar el acceso al instante, usar sesión en servidor o lista de revocación."
+     ],
+     [
+      "¿Imprescindible?",
+      "La autenticación sí; JWT como formato, no."
+     ],
+     [
+      "Prerrequisitos",
+      "HTTPS, secreto de firma fuera del repo, cookie Secure y SameSite, vencimiento corto del access token."
+     ],
+     [
+      "Costo",
+      "Más piezas en el front (interceptores, renovación) y en el back."
+     ],
+     [
+      "En el lab",
+      "Usuario tomado siempre del token; recurso ajeno devuelve 404."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": false,
+   "table": {
+    "headers": [
+     "Ficha 4",
+     "ETag / If-Match (concurrencia optimista)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Dos pestañas o dispositivos ya no se pisan en silencio; el conflicto se detecta y se avisa."
+     ],
+     [
+      "Lo que NO mejora",
+      "No fusiona cambios ni evita duplicados al crear (eso es la ficha 5)."
+     ],
+     [
+      "Cuándo sí",
+      "Recursos que se leen, se editan y se guardan, con más de un escritor posible."
+     ],
+     [
+      "Cuándo no",
+      "Datos de solo lectura o de un solo escritor; contadores muy disputados (mejor una operación atómica en la base)."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí cuando perder un cambio cuesta dinero o confianza."
+     ],
+     [
+      "Prerrequisitos",
+      "Columna de versión en la entidad, cliente que reenvíe el ETag y sepa recargar."
+     ],
+     [
+      "Costo",
+      "Cada mutación lleva versión; errores nuevos (428, 412, 409)."
+     ],
+     [
+      "En el lab",
+      "Carrito con @Version; test con dos hilos y e2e con dos pestañas."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 5",
+     "Idempotency-Key (reintentos seguros)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Doble clic, timeout o respuesta perdida no duplican el pedido; permite reintentar con confianza."
+     ],
+     [
+      "Lo que NO mejora",
+      "No resuelve dos pedidos distintos con claves distintas ni la concurrencia sobre un recurso."
+     ],
+     [
+      "Cuándo sí",
+      "POST que crea o cobra algo y puede reintentarse."
+     ],
+     [
+      "Cuándo no",
+      "GET, y PUT o DELETE que ya son idempotentes por diseño."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí en pagos y pedidos."
+     ],
+     [
+      "Prerrequisitos",
+      "Almacén durable compartido (no en memoria), clave generada por el cliente, todo en una transacción."
+     ],
+     [
+      "Costo",
+      "Tabla extra, huella del cuerpo y limpieza de claves viejas."
+     ],
+     [
+      "En el lab",
+      "Clave guardada en la base junto con el pedido; en el failover falló 1 POST, que se puede repetir con la misma clave."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": false,
+   "table": {
+    "headers": [
+     "Ficha 6",
+     "Monolito modular (Spring Modulith)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Límites claros por capacidad de negocio, verificados por un test; se cambia un módulo con menos efectos colaterales; deja preparado el camino a separar servicios."
+     ],
+     [
+      "Lo que NO mejora",
+      "No escala ni despliega módulos por separado; una caída o fuga de memoria afecta a todo; no mejora el rendimiento; un solo stack y un solo ciclo de release."
+     ],
+     [
+      "Cuándo sí",
+      "El dominio tiene partes distinguibles y varios cambios en paralelo, pero un solo equipo o pocos."
+     ],
+     [
+      "Cuándo no",
+      "CRUD chico con una sola capacidad; o cuando ya se necesita escalar o desplegar partes por separado (ahí, microservicios)."
+     ],
+     [
+      "¿Imprescindible?",
+      "No para funcionar; sí para que el código no se vuelva un bloque imposible de partir."
+     ],
+     [
+      "Prerrequisitos",
+      "Conocer el dominio para trazar los límites, test de modularidad en el build, comunicación solo por puertos."
+     ],
+     [
+      "Costo",
+      "Más paquetes, interfaces y mapeos entre módulos."
+     ],
+     [
+      "En el lab",
+      "catalog, basket, ordering, identity y shared; llamadas en el mismo proceso por puertos de entrada."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 7",
+     "Un schema de base por módulo"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Se ve qué datos son de quién; evita mezclar tablas; facilita mover un módulo a su propia base."
+     ],
+     [
+      "Lo que NO mejora",
+      "Sigue siendo una sola base: mismo punto de falla, mismos recursos. El aislamiento es lógico (lo cuida un test, no permisos)."
+     ],
+     [
+      "Cuándo sí",
+      "Junto con el monolito modular, sobre todo si se prevé separar servicios."
+     ],
+     [
+      "Cuándo no",
+      "Sin módulos, o si hay muchas consultas con JOIN entre ellos que no se piensan romper."
+     ],
+     [
+      "¿Imprescindible?",
+      "No. Es recomendable."
+     ],
+     [
+      "Prerrequisitos",
+      "Módulos ya definidos, migración que mueva tablas sin perder datos, test de aislamiento."
+     ],
+     [
+      "Costo",
+      "Sin JOIN entre módulos; migrar tablas existentes tiene riesgo."
+     ],
+     [
+      "En el lab",
+      "Migración V5; idempotency_keys sigue en public."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": false,
+   "table": {
+    "headers": [
+     "Ficha 8",
+     "Cache distribuido con Redis"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Menos lecturas a la base y respuestas más rápidas en lo que se repite; todas las instancias comparten el mismo cache."
+     ],
+     [
+      "Lo que NO mejora",
+      "No acelera escrituras ni la primera lectura; no arregla una consulta mal hecha; el dato puede quedar viejo hasta el vencimiento."
+     ],
+     [
+      "Cuándo sí",
+      "Se lee mucho más de lo que se escribe, se tolera atraso y hay 2 o más instancias que deben ver lo mismo."
+     ],
+     [
+      "Cuándo no",
+      "Datos que deben estar al día (saldo, stock a confirmar, precio que se cobra); poca carga; una sola instancia (alcanza un cache en memoria)."
+     ],
+     [
+      "¿Imprescindible?",
+      "No. Es una optimización: primero medir que la base sea el problema."
+     ],
+     [
+      "Prerrequisitos",
+      "Redis disponible, TTL y plan de invalidación, timeouts cortos y degradación a la base, datos serializables."
+     ],
+     [
+      "Costo",
+      "Un componente más que operar y pagar; consistencia a cuidar. Key Value gratis: 25 MB y se pierde al reiniciar."
+     ],
+     [
+      "En el lab",
+      "@Cacheable en el catálogo, TTL 5 min, sin invalidación (el catálogo no cambia); con Redis apagado responde 200. En Render 3,8 s la primera lectura (incluye abrir conexión) contra 0,1 s. Falta medir pet/s con y sin cache."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 9",
+     "Cache HTTP (Cache-Control)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "El navegador no repite la petición durante el plazo; costo casi nulo."
+     ],
+     [
+      "Lo que NO mejora",
+      "No comparte entre usuarios si es private; no se puede borrar desde el servidor."
+     ],
+     [
+      "Cuándo sí",
+      "Datos de referencia que toleran atraso (un catálogo)."
+     ],
+     [
+      "Cuándo no",
+      "Lo que el usuario edita y vuelve a leer; datos sensibles o personales."
+     ],
+     [
+      "¿Imprescindible?",
+      "No."
+     ],
+     [
+      "Prerrequisitos",
+      "Saber cuánto atraso se tolera."
+     ],
+     [
+      "Costo",
+      "Hasta 60 s de atraso en el navegador, que se suman a los 5 min de Redis."
+     ],
+     [
+      "En el lab",
+      "max-age=60, private, en el listado de productos."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": false,
+   "table": {
+    "headers": [
+     "Ficha 10",
+     "Escalado vertical (más CPU o memoria)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Sin cambios de código ni de arquitectura; es lo primero y más barato de probar."
+     ],
+     [
+      "Lo que NO mejora",
+      "Tiene techo; sigue habiendo un solo punto de falla; suele requerir reinicio."
+     ],
+     [
+      "Cuándo sí",
+      "La instancia está limitada por CPU o memoria y todavía hay margen de tamaño."
+     ],
+     [
+      "Cuándo no",
+      "Si se necesita disponibilidad ante la caída de una instancia."
+     ],
+     [
+      "¿Imprescindible?",
+      "No; es el primer paso razonable."
+     ],
+     [
+      "Prerrequisitos",
+      "Métricas que muestren qué recurso está saturado."
+     ],
+     [
+      "Costo",
+      "Instancia más grande."
+     ],
+     [
+      "En el lab",
+      "Con 1 instancia, de 0,5 a 1 CPU: de 49 a 166 pet/s."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 11",
+     "Escalado horizontal + balanceador (nginx)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Más capacidad agregando instancias y tolerancia a la caída de una."
+     ],
+     [
+      "Lo que NO mejora",
+      "No escala la base de datos; no permite desplegar ni escalar un módulo solo; no baja la latencia si no había saturación."
+     ],
+     [
+      "Cuándo sí",
+      "Se llegó al techo de una instancia o se necesita disponibilidad."
+     ],
+     [
+      "Cuándo no",
+      "Poca carga sin requisito de disponibilidad; app que guarda sesión o estado en memoria (primero sacarlo)."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí si hay requisito de disponibilidad; si no, no."
+     ],
+     [
+      "Prerrequisitos",
+      "API sin estado, datos y cache compartidos, migraciones que corran una sola vez, healthchecks, reintentos seguros (ficha 5)."
+     ],
+     [
+      "Costo",
+      "Más instancias, balanceador y más conexiones a la base. En Render exige plan pago."
+     ],
+     [
+      "En el lab",
+      "Con 1 CPU: 166 a 335 pet/s. Con 0,5 CPU casi no mejora (49 a 54, con 60 s de calentamiento). Failover: 1 de 23.572 falló. round robin y least_conn 50/50; ip_hash mandó todo a una instancia en la prueba."
+     ]
+    ]
+   }
+  }
+ ]
+}
