@@ -1,0 +1,99 @@
+# Unidad 4, etapa 1: borde nginx + monolito + catalog-service (base propia). Solo local, no toca Render.
+#   (primero la SPA: task spa)  cp .env.example .env && docker compose up -d --wait        (entrada: http://localhost:8090)
+# Volver atras (el catalogo lo sirve el monolito): CATALOG_UPSTREAM=monolith docker compose up -d --force-recreate edge
+# Observabilidad (Grafana en :3000): docker compose --profile obs up -d       Carga: docker compose --profile load run --rm k6
+name: eshop-micro
+
+x-otel: &otel
+  OBSERVABILITY_ENABLED: "${OBSERVABILITY_ENABLED:-false}"
+  METRICS_EXPORT_URL: http://lgtm:4318/v1/metrics
+  TRACES_EXPORT_URL: http://lgtm:4318/v1/traces
+  LOGS_EXPORT_URL: http://lgtm:4318/v1/logs
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copiar .env.example a .env}
+      ESHOP_DB_PASSWORD: ${ESHOP_DB_PASSWORD:?}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  monolith:
+    # Imagen fija del lab 1 (tag local, nunca latest ni push): lo que corre en Render no cambia.
+    image: gallardofabian/eshop-monolith:u1-final
+    environment:
+      <<: *otel
+      SPRING_PROFILES_ACTIVE: production
+      DB_HOST: postgres
+      DB_NAME: eshop
+      DB_USERNAME: eshop
+      DB_PASSWORD: ${ESHOP_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?}
+      APP_AUTH_REGISTRATION_ENABLED: "true"
+      APP_AUTH_SECURE_COOKIE: "false"
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  catalog-service:
+    image: gallardofabian/catalog-service:e1-local
+    environment:
+      <<: *otel
+      SPRING_PROFILES_ACTIVE: production
+      DB_HOST: postgres
+      DB_NAME: catalog
+      DB_USERNAME: catalog_svc
+      DB_PASSWORD: ${CATALOG_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?}
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  edge:
+    image: nginx:1.27-alpine
+    environment:
+      CATALOG_UPSTREAM: ${CATALOG_UPSTREAM:-catalog-service}
+    ports:
+      - "${EDGE_PORT:-8090}:80"
+    volumes:
+      - ./edge/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./edge/proxy-common.conf:/etc/nginx/proxy-common.conf:ro
+      - ./spa/browser:/usr/share/nginx/html:ro
+    depends_on:
+      monolith: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/edge-health | grep -q ok"]
+      interval: 5s
+      retries: 10
+
+  lgtm:
+    profiles: [obs]
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "3000:3000"
+
+  k6:
+    profiles: [load]
+    image: grafana/k6:1.3.0
+    environment:
+      BASE_URL: http://edge
+      VUS: ${VUS:-20}
+      DURATION: ${DURATION:-30s}
+    volumes:
+      - ./load:/load:ro
+    command: run /load/catalogo.js

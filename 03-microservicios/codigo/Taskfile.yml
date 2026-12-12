@@ -1,0 +1,42 @@
+version: '3'
+# Unidad 4. Desde esta carpeta: task up | task e2e | task down. Maven con JDK 25; la SPA con Node >= 22.22 (NODE_FRONT).
+vars:
+  NODE_FRONT: '{{default "node" .NODE_FRONT}}'
+tasks:
+  verify:
+    desc: Tests + cobertura de catalog-service (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
+    dir: catalog-service
+    cmds:
+      - mvn -B -ntp verify
+  images:
+    desc: Imagen local de catalog-service (Jib, sin push)
+    dir: catalog-service
+    cmds:
+      - mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/catalog-service:e1-local
+  spa:
+    desc: Compila la SPA del lab 1 para que el borde la sirva (sin tocar 01-monolito)
+    dir: ../../01-monolito/codigo/frontend
+    cmds:
+      - '"{{.NODE_FRONT}}" node_modules/@angular/cli/bin/ng.js build --output-path ../../../03-microservicios/codigo/spa'
+  up:
+    desc: Levanta borde + monolito + catalog-service (http://localhost:8090)
+    cmds:
+      - cmd: test -f .env || cp .env.example .env
+        platform: linux/darwin
+      - docker compose up -d --wait
+  rollback:
+    desc: El catalogo vuelve al monolito (sin tocar codigo)
+    cmds:
+      - CATALOG_UPSTREAM=monolith docker compose up -d --force-recreate --no-deps edge
+  e2e:
+    desc: e2e de la etapa (strangler, rollback, paridad, aislamiento) con el stack levantado
+    cmds:
+      - node --test e2e/strangler.test.mjs
+  load:
+    desc: k6 contra el borde
+    cmds:
+      - docker compose --profile load run --rm k6
+  down:
+    desc: Baja el stack y borra los datos locales
+    cmds:
+      - docker compose down -v

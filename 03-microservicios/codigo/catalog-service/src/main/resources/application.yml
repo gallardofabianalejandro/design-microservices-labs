@@ -42,6 +42,8 @@ spring:
     type: simple
     cache-names: products
   flyway:
+    # El historial va en public aunque el rol se llame como un schema: el schema de negocio es catalog.
+    default-schema: public
     clean-disabled: true
     validate-on-migrate: true
     # Los datos de ejemplo (db/seed) solo existen en el perfil local: no es un error que otro perfil no los vea.
