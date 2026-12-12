@@ -531,7 +531,8 @@
       "paragraphs": [
         "Qué cambió: el carrito es un servicio con su propia base (basket, rol basket_svc). El monolito de la carpeta 03 queda con usuarios y pedidos y lee el carrito por HTTP al confirmar la compra. Qué no cambió: Render y el monolito del lab 1.",
         "Decisión central: ya no hay una transacción que cubra pedido y carrito. Se lee el carrito, se crea el pedido (con la clave de idempotencia) en una transacción local y recién después se vacía el carrito con If-Match. Si basket cae antes: 503 sin crear nada. Si falla solo el vaciado: el pedido queda y reintentar con la misma clave lo completa. Detalle en SDD-U4-E3 y ADR-U4-006/007.",
-        "Ventana de inconsistencia documentada: entre crear el pedido y vaciar el carrito ambos existen; se cierra reintentando. Un broker (unidad 11) la cerraría solo."
+        "Ventana de inconsistencia documentada: entre crear el pedido y vaciar el carrito ambos existen; se cierra reintentando. Un broker (unidad 11) la cerraría solo.",
+        "Ecosistema: la seguridad repetida en catalog y basket pasó al archetype como opción jwt-resource (servicio que solo valida tokens HS256; PR #64, ADR-015 del ecosistema), con su caso en la matriz de CI."
       ]
     },
     {

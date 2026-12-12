@@ -8,7 +8,7 @@
 1. basket-service es el único que lee y escribe el schema `basket` (rol `basket_svc`, base propia). El monolito la elimina (`V7`).
 2. Ordering define sus tipos (`CartSnapshot`, `OrderLine`) y un puerto `CartClient`; el contrato entre servicios es el JSON del carrito, no una clase compartida (como con el catálogo, ADR-U4-004).
 3. El kernel (`Text`, `Paged`, errores) sigue copiado, no compartido (ADR-U4-002).
-4. Basket valida el JWT por su cuenta (HS256 compartido, ADR-U4-003); es el segundo servicio con la misma configuración, la señal para llevar la opción `jwt-resource` al archetype.
+4. Basket valida el JWT por su cuenta (HS256 compartido, ADR-U4-003); es el segundo servicio con la misma configuración, la señal que llevó la opción `jwt-resource` al archetype (hecha: ADR-015 del ecosistema).
 
 **Alternativas.** Dejar el carrito en el monolito y solo separar pedidos (el carrito es lo que más cambia y escala distinto); jar compartido con el modelo (acopla los despliegues).
 
