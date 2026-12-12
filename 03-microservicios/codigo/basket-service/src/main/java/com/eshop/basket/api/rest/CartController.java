@@ -1,4 +1,5 @@
 package com.eshop.basket.api.rest;
+import com.nacionservicios.emv.errorhandling.web.ApiV1;
 
 import com.eshop.basket.api.request.SetQuantityRequest;
 import com.eshop.basket.api.response.CartResponse;
@@ -6,7 +7,6 @@ import com.eshop.basket.domain.port.in.ClearCartUseCase;
 import com.eshop.basket.domain.port.in.GetCartUseCase;
 import com.eshop.basket.domain.port.in.RemoveFromCartUseCase;
 import com.eshop.basket.domain.port.in.SetCartItemQuantityUseCase;
-import com.eshop.basket.api.rest.ApiV1;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

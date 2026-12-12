@@ -1,4 +1,7 @@
 package com.eshop.monolith.api;
+import com.nacionservicios.emv.errorhandling.autoconfigure.ErrorHandlingAutoConfiguration;
+import com.nacionservicios.emv.errorhandling.web.ApiV1ExceptionHandler;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -12,12 +15,10 @@ import com.eshop.monolith.identity.domain.model.AppUser;
 import com.eshop.monolith.identity.domain.model.Role;
 import com.eshop.monolith.identity.domain.port.in.RegisterUserUseCase;
 import com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig;
-import com.eshop.monolith.shared.api.rest.ProblemFactory;
 import com.nacionservicios.emv.jwt.autoconfigure.JwtAutoConfiguration;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -29,8 +30,8 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.infra.jwt.secret=test-only-secret-test-only-secret-0123456789",
     "app.auth.registration-enabled=true"
 })
-@Import({JwtSecurityConfig.class, ProblemFactory.class})
-@ImportAutoConfiguration(JwtAutoConfiguration.class)
+@Import({JwtSecurityConfig.class})
+@ImportAutoConfiguration({JwtAutoConfiguration.class, ErrorHandlingAutoConfiguration.class})
 class RegistrationApiTest {
 
     @Autowired
@@ -64,14 +65,14 @@ class RegistrationApiTest {
     }
 
     @Test
-    void register_whenPasswordTooShort_thenBadRequest() throws Exception {
+    void register_whenPasswordTooShort_thenUnprocessable() throws Exception {
         mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body("ana", "short")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableContent());
     }
 
     @Test
-    void register_whenUsernameBlank_thenBadRequest() throws Exception {
+    void register_whenUsernameBlank_thenUnprocessable() throws Exception {
         mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body("", "s3cret-pass")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableContent());
     }
 }

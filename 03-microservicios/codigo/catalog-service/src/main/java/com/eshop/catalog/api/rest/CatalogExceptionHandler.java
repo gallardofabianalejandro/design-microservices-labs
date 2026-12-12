@@ -1,4 +1,6 @@
 package com.eshop.catalog.api.rest;
+import com.nacionservicios.emv.errorhandling.web.ProblemFactory;
+import com.nacionservicios.emv.errorhandling.web.ApiV1;
 
 import com.eshop.catalog.domain.exception.ProductNotFoundException;
 import org.springframework.core.Ordered;

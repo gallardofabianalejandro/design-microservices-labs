@@ -1,4 +1,5 @@
 package com.eshop.ordering.api.rest;
+import com.nacionservicios.emv.errorhandling.web.ApiV1;
 
 import com.eshop.ordering.api.request.CheckoutRequest;
 import com.eshop.ordering.api.response.CheckoutOutcome;
@@ -8,7 +9,6 @@ import com.eshop.ordering.domain.port.in.CheckoutUseCase;
 import com.eshop.ordering.domain.port.in.GetOrderUseCase;
 import com.eshop.ordering.domain.port.in.ListOrdersUseCase;
 import com.eshop.ordering.api.response.PageResponse;
-import com.eshop.ordering.api.rest.ApiV1;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

@@ -1,4 +1,7 @@
 package com.eshop.catalog.api;
+import com.nacionservicios.emv.errorhandling.autoconfigure.ErrorHandlingAutoConfiguration;
+import com.nacionservicios.emv.errorhandling.web.ApiV1ExceptionHandler;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -6,9 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.eshop.catalog.api.rest.ApiExceptionHandler;
 import com.eshop.catalog.api.rest.CatalogExceptionHandler;
-import com.eshop.catalog.api.rest.ProblemFactory;
 import com.eshop.catalog.api.rest.ProductController;
 import com.eshop.catalog.domain.model.Paged;
 import com.eshop.catalog.domain.model.Product;
@@ -27,7 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ProductController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({ApiExceptionHandler.class, ProblemFactory.class, CatalogExceptionHandler.class})
+@ImportAutoConfiguration(ErrorHandlingAutoConfiguration.class)
+@Import({ApiV1ExceptionHandler.class, CatalogExceptionHandler.class})
 class ProductControllerTest {
 
     private final MockMvc mvc;

@@ -13,6 +13,9 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35鈥
 | E6 | API gateway (Spring Cloud Gateway) detr谩s de nginx; discovery como ADR | Pendiente |
 | E7 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
 
+## E3b: errores compartidos en el ecosistema
+Los cuatro servicios usan `ProblemFactory`, `@ApiV1` y `ApiV1ExceptionHandler` del starter de errores (ecosistema 2.10.0) y borraron sus copias. Medido: catalog 46, basket 68, ordering 54 y monolito 58 tests; e2e 13/0 fallos y Playwright 14/14. El monolito respond铆a 422 en validaci贸n (handler global del starter); el contrato dec铆a 400 y se corrigi贸.
+
 ## Etapa 4 en una mirada
 - **Qu茅 cambi贸:** los pedidos viven en ordering-service (base `ordering`); el borde manda `/api/v1/orders` ah铆. El monolito de `03` es solo identity. ordering-service naci贸 del archetype (`jwt-resource`) y se extrajo al starter de errores lo repetido en tres servicios (E3b).
 - **Medido:** e2e 13/14, Playwright 14/14, k6 del carrito p95 158 ms y 0 % de errores.

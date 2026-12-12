@@ -1,4 +1,7 @@
 package com.eshop.basket.api;
+import com.nacionservicios.emv.errorhandling.autoconfigure.ErrorHandlingAutoConfiguration;
+import com.nacionservicios.emv.errorhandling.web.ApiV1ExceptionHandler;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -12,10 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.eshop.basket.api.rest.ApiExceptionHandler;
 import com.eshop.basket.api.rest.BasketExceptionHandler;
 import com.eshop.basket.api.rest.CartController;
-import com.eshop.basket.api.rest.ProblemFactory;
 import com.eshop.basket.domain.exception.CartConcurrentModificationException;
 import com.eshop.basket.domain.exception.CartItemNotFoundException;
 import com.eshop.basket.domain.exception.CartVersionMismatchException;
@@ -41,7 +42,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 @WebMvcTest(CartController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({ApiExceptionHandler.class, ProblemFactory.class, BasketExceptionHandler.class})
+@ImportAutoConfiguration(ErrorHandlingAutoConfiguration.class)
+@Import({ApiV1ExceptionHandler.class, BasketExceptionHandler.class})
 class CartControllerTest {
 
     private static final String QTY = "{\"quantity\":2}";

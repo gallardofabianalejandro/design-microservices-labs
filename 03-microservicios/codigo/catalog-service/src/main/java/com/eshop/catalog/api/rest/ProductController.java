@@ -1,10 +1,10 @@
 package com.eshop.catalog.api.rest;
+import com.nacionservicios.emv.errorhandling.web.ApiV1;
 
 import com.eshop.catalog.api.response.ProductResponse;
 import com.eshop.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.api.response.PageResponse;
-import com.eshop.catalog.api.rest.ApiV1;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;

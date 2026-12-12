@@ -1,4 +1,6 @@
 package com.eshop.ordering.api.rest;
+import com.nacionservicios.emv.errorhandling.web.ProblemFactory;
+import com.nacionservicios.emv.errorhandling.web.ApiV1;
 
 import com.eshop.ordering.domain.exception.CartUnavailableException;
 import com.eshop.ordering.domain.exception.EmptyCartException;
@@ -6,8 +8,6 @@ import com.eshop.ordering.domain.exception.IdempotencyKeyInProgressException;
 import com.eshop.ordering.domain.exception.IdempotencyKeyReusedException;
 import com.eshop.ordering.domain.exception.OrderNotFoundException;
 import org.springframework.web.bind.MissingRequestHeaderException;
-import com.eshop.ordering.api.rest.ApiV1;
-import com.eshop.ordering.api.rest.ProblemFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
