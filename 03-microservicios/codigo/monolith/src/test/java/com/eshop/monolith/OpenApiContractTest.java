@@ -37,7 +37,7 @@ class OpenApiContractTest {
     private static Set<String> operations(Map<String, Object> doc) {
         var result = new TreeSet<String>();
         ((Map<String, Map<String, Object>>) doc.get("paths")).forEach((path, item) -> {
-            if (path.startsWith("/api/v1")) {
+            if (path.startsWith("/api/auth")) {
                 item.keySet().stream()
                         .filter(METHODS::contains)
                         .forEach(method -> result.add(method.toUpperCase() + " " + path));
@@ -48,7 +48,7 @@ class OpenApiContractTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void contract_whenComparedWithTheRunningApi_thenSameOperationsUnderV1() throws Exception {
+    void contract_whenComparedWithTheRunningApi_thenSameAuthOperations() throws Exception {
         Map<String, Object> written = new Yaml().load(Files.readString(Path.of("openapi", "openapi.yaml")));
         var json = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
         Map<String, Object> actual = new Yaml().load(json);

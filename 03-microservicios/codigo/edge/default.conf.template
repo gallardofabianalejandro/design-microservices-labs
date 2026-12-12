@@ -31,6 +31,14 @@ server {
         add_header X-Upstream basket-service always;
     }
 
+    # Los pedidos viven en ordering-service; el checkout le pide el carrito a basket-service por la red interna.
+    location /api/v1/orders {
+        set $ordering_host ordering-service;
+        proxy_pass http://$ordering_host:8080;
+        include /etc/nginx/proxy-common.conf;
+        add_header X-Upstream ordering-service always;
+    }
+
     location /api/ {
         set $monolith_host monolith;
         proxy_pass http://$monolith_host:8080;
