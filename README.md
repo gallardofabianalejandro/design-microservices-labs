@@ -17,4 +17,6 @@ Adaptación a Spring Boot 4.2 / Java 25 (ecosistema hexagonal) del curso de Mehm
 | 10 | Caché híbrida | Pendiente |
 | 11 | Outbox | Pendiente |
 
+**Al terminar las unidades:** [trabajo final](TRABAJO-FINAL.md).
+
 Las diapositivas del curso (`designv3+slides.pdf`) no se versionan.
