@@ -78,6 +78,32 @@ class CatalogApiIntegrationTest {
     }
 
     @Test
+    void product_whenValidTokenAndKnownId_thenReturnsIt() {
+        var client = RestClient.builder().baseUrl("http://localhost:" + port).build();
+        var body = client.get()
+                .uri("/api/v1/products/8")
+                .header("Authorization", "Bearer " + token(SECRET, "ecosystem", Instant.now().plusSeconds(600)))
+                .retrieve()
+                .body(String.class);
+
+        assertThat(body).contains("Camping Lantern").contains("\"price\":\"19.99\"");
+    }
+
+    @Test
+    void product_whenUnknownId_thenNotFoundProblem() {
+        var client = RestClient.builder().baseUrl("http://localhost:" + port).build();
+        var response = client.get()
+                .uri("/api/v1/products/999")
+                .header("Authorization", "Bearer " + token(SECRET, "ecosystem", Instant.now().plusSeconds(600)))
+                .retrieve()
+                .onStatus(status -> true, (req, res) -> { })
+                .toEntity(String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).contains("PRODUCT_NOT_FOUND");
+    }
+
+    @Test
     void products_whenNoToken_thenUnauthorized() {
         assertThat(statusWith(null)).isEqualTo(HttpStatus.UNAUTHORIZED);
     }

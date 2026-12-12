@@ -40,7 +40,7 @@ spring:
           provider_disables_autocommit: true
   cache:
     type: simple
-    cache-names: products
+    cache-names: products,product
   flyway:
     # El historial va en public aunque el rol se llame como un schema: el schema de negocio es catalog.
     default-schema: public
