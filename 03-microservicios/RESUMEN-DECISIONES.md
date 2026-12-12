@@ -6,12 +6,18 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 | Etapa | Contenido | Estado |
 |---|---|---|
 | **E1** | catalog-service con base propia + borde nginx (strangler, rollback) | **Hecha** (local, compose) |
-| E2 | basket → catalog por @HttpExchange; timeouts, reintentos en GET, circuit breaker, trazas distribuidas; arreglar `httpclient` y `resilience` del ecosistema; baja del seed duplicado | Siguiente |
+| **E2** | basket → catalog por @HttpExchange; timeouts, reintentos en GET, circuit breaker, trazas distribuidas; `httpclient` y `resilience` arreglados en el ecosistema; baja del seed duplicado | **Hecha** (local, compose) |
 | E3 | basket-service; checkout repartido (pedido primero, vaciar carrito después, reintento idempotente); opción `jwt-resource` del archetype | Pendiente |
 | E4 | ordering-service | Pendiente |
 | E5 | identity-service + RS256/JWKS | Pendiente |
 | E6 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
 | E7 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
+
+## Etapa 2 en una mirada
+- **Qué cambió:** agregar al carrito consulta a catalog-service por HTTP (timeouts 1 s/2 s, reintento solo en GET, circuit breaker); con el catálogo caído el alta responde 503 `CATALOG_UNAVAILABLE` con `Retry-After` y el resto de la API sigue. El monolito de `03` ya no tiene catálogo ni Redis.
+- **Medido:** agregar al carrito, 20 VUs: mediana 63 ms, p95 160 ms, 0 % de errores. Traza distribuida verificada en Tempo.
+- **Decisiones:** [ADR-U4-004](docs/adr/ADR-U4-004-llamada-sincrona-con-resiliencia.md), [ADR-U4-005](docs/adr/ADR-U4-005-monolito-sin-catalogo.md); detalle en [SDD-U4-E2](docs/SDD-U4-E2.md). Ecosistema: ADR-014 (release 2.8.0).
+- **Para tener presente:** plantillas y clases base se extraen al ecosistema cuando algo se repite ~3 veces (propuesta E3b).
 
 ## Etapa 1 en una mirada
 - **Qué cambió:** `GET /api/v1/products` lo sirve catalog-service; todo lo demás sigue en el monolito. Con `CATALOG_UPSTREAM=monolith` vuelve atrás.

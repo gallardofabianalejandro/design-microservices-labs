@@ -9,11 +9,13 @@ import static org.mockito.Mockito.when;
 import com.eshop.catalog.application.usecase.CatalogUseCaseImpl;
 import com.eshop.catalog.domain.model.Paged;
 import com.eshop.catalog.domain.model.Product;
+import com.eshop.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.domain.port.out.ProductRepository;
 import com.eshop.catalog.infrastructure.config.CacheConfig;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -40,7 +42,7 @@ class CatalogCachingTest {
 
         @Bean
         CacheManager cacheManager() {
-            return new ConcurrentMapCacheManager("products");
+            return new ConcurrentMapCacheManager("products", "product");
         }
     }
 
@@ -56,6 +58,19 @@ class CatalogCachingTest {
 
             assertThat(second).isEqualTo(first);
             verify(Config.REPOSITORY, times(1)).findAll(0, 20);
+        }
+    }
+
+    @Test
+    void getProduct_whenSameIdTwice_thenRepositoryIsQueriedOnce() {
+        when(Config.REPOSITORY.findById(1L)).thenReturn(Optional.of(LANTERN));
+        try (var context = new AnnotationConfigApplicationContext(Config.class)) {
+            var useCase = context.getBean(GetProductUseCase.class);
+
+            useCase.getProduct(1L);
+            useCase.getProduct(1L);
+
+            verify(Config.REPOSITORY, times(1)).findById(1L);
         }
     }
 

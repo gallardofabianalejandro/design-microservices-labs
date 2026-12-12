@@ -7,10 +7,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eshop.catalog.api.rest.ApiExceptionHandler;
+import com.eshop.catalog.api.rest.CatalogExceptionHandler;
 import com.eshop.catalog.api.rest.ProblemFactory;
 import com.eshop.catalog.api.rest.ProductController;
 import com.eshop.catalog.domain.model.Paged;
 import com.eshop.catalog.domain.model.Product;
+import com.eshop.catalog.domain.exception.ProductNotFoundException;
+import com.eshop.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import java.math.BigDecimal;
 import java.util.List;
@@ -24,13 +27,16 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ProductController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({ApiExceptionHandler.class, ProblemFactory.class})
+@Import({ApiExceptionHandler.class, ProblemFactory.class, CatalogExceptionHandler.class})
 class ProductControllerTest {
 
     private final MockMvc mvc;
 
     @MockitoBean
     private ListProductsUseCase listProducts;
+
+    @MockitoBean
+    private GetProductUseCase getProduct;
 
     @Autowired
     ProductControllerTest(MockMvc mvc) {
@@ -74,5 +80,28 @@ class ProductControllerTest {
         mvc.perform(get("/api/v1/products").param("page", "-1"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void get_whenProductExists_thenReturnsItWithMoneyAsString() throws Exception {
+        var lantern = new Product(8L, "Camping Lantern", "Para el campamento", new BigDecimal("19.99"), "product8.png");
+        when(getProduct.getProduct(8L)).thenReturn(lantern);
+
+        mvc.perform(get("/api/v1/products/8"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(8))
+                .andExpect(jsonPath("$.name").value("Camping Lantern"))
+                .andExpect(jsonPath("$.price").value("19.99"))
+                .andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(header().string("Cache-Control", "max-age=60, private"));
+    }
+
+    @Test
+    void get_whenProductDoesNotExist_thenReturnsProblemNotFound() throws Exception {
+        when(getProduct.getProduct(99L)).thenThrow(new ProductNotFoundException(99L));
+
+        mvc.perform(get("/api/v1/products/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("PRODUCT_NOT_FOUND"));
     }
 }

@@ -75,5 +75,41 @@ d5.guia('Capas (hexagonal): api recibe HTTP; application coordina el caso de uso
         'Flyway crea la tabla y los 9 productos (los mismos ids que el monolito, copia temporal hasta la etapa 2). @Cacheable guarda cada pagina en memoria sin vencimiento (el catalogo solo cambia al desplegar una migracion); el vencimiento se define cuando haya Redis.',
         'Flecha llena: llama. Flecha punteada: implementa una interfaz o protege. Probado solo en local.')
 
+# Etapa 2 de la unidad 4: el carrito del monolito consulta a catalog-service por HTTP
+v6=Page('Vista general 6 - microservicios E2'); v6.title('eShop - arquitectura general (unidad 4, etapa 2: basket llama a catalog por red, solo local)')
+nav6=v6.card('googlechrome','#4285F4','Navegador','usuario final',40,230,230,80)
+v6.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,80,1290,640,'group',True)
+edge6=v6.card('nginx','#009639','Borde nginx :8090','/api/v1/products -> catalog-service\n/api/ -> monolito  ·  / -> SPA',340,215,330,110)
+cat6=v6.card('springboot','#6DB33F','catalog-service','GET /api/v1/products y /{id}\nvalida el JWT, cache por id',790,130,360,110)
+mon6=v6.card('springboot','#6DB33F','eshop-monolith (copia E2, sin catalogo)','identity · basket · ordering\nbasket consulta a catalog por HTTP',790,400,360,110,border='#2e7d32')
+dbc6=v6.box('<b>PostgreSQL: base catalog</b>\nrol catalog_svc',1260,130,280,100,'db',shape='db')
+dbe6=v6.box('<b>PostgreSQL: base eshop</b>\nschemas identity | basket | ordering\n(el schema catalog ya no existe)',1260,400,300,110,'db',shape='db')
+tempo=v6.box('<b>Grafana LGTM (profile obs)</b>\nTempo: una traza con spans de los dos servicios',790,590,360,90,'ext')
+v6.link(nav6,edge6,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v6.link(edge6,cat6,'listado',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.5;'); v6.link(edge6,mon6,'carrito, login, pedidos',exit='exitX=1;exitY=0.8;entryX=0;entryY=0.5;')
+v6.link(mon6,cat6,'NUEVO: GET /api/v1/products/{id}\ntoken del usuario + traceparent',exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;')
+v6.link(cat6,dbc6,'JDBC',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v6.link(mon6,dbe6,'JDBC',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v6.link(mon6,tempo,'trazas OTLP',True,exit='exitX=0.5;exitY=1;entryX=0.5;entryY=0;')
+v6.guia('Etapa 2: el catalogo dejo de estar duplicado. El carrito (en el monolito) le pregunta a catalog-service el nombre y precio cada vez que se agrega un producto.',
+        'Es la primera llamada de red entre servicios: puede ser lenta o fallar. Por eso lleva timeouts, reintento (solo en lecturas) y un circuit breaker; si el catalogo cae, agregar responde 503 y el resto sigue.',
+        'El token del usuario viaja en la llamada y catalog-service lo valida; el traceparent hace que una sola traza muestre los dos servicios.',
+        'Flecha llena: llamada. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d6=Page('Detalle E2'); d6.title('Carrito -> catalogo (etapa 2 de la unidad 4): puerto, adaptador y resiliencia')
+c6=d6.box('PUT /api/v1/cart/items/{id}\nIf-Match + Bearer token',40,60,300,70,'front')
+d6.box('Monolito: modulo basket (hexagonal)',420,40,900,610,'group',True)
+ct=d6.box('api.rest\nCartController\nBasketExceptionHandler: 404 PRODUCT_NOT_FOUND\n503 CATALOG_UNAVAILABLE + Retry-After',450,90,400,90,'api')
+us=d6.box('application.usecase\nCartUseCaseImpl.setQuantity',450,230,400,60,'app')
+pt6=d6.box('domain.port.out: ProductCatalog\ndomain.model: CatalogProduct (id, nombre, precio)\nexcepciones: ProductNotFound / CatalogUnavailable',450,350,400,90,'port')
+cb=d6.box('<b>Circuit breaker</b>\ncerrado -> (50 % de fallas en 5+ llamadas) -> abierto 10 s\n-> semiabierto (2 pruebas) -> cerrado\nAbierto: responde ya, sin llamar',450,500,400,100,'ext')
+ad6=d6.box('infrastructure.catalog\nCatalogHttpAdapter\n@Retry (2 intentos, solo GET) + @CircuitBreaker',900,350,380,90,'infra')
+api6=d6.box('CatalogApi (@HttpExchange)\nRestClient de la plataforma:\ntimeouts 1 s / 2 s · traceparent · token reenviado',900,500,380,100,'infra')
+cs6=d6.box('<b>catalog-service</b>\nGET /api/v1/products/{id}\n200 · 404 · 401',920,720,340,90,'api')
+d6.link(c6,ct,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.3;'); d6.link(ct,us,'port.in',exit=down); d6.link(us,pt6,'find(id)',exit=down)
+d6.link(ad6,pt6,'implementa',True,exit='exitX=0;exitY=0.5;entryX=1;entryY=0.5;'); d6.link(ad6,api6,'',exit=down); d6.link(ad6,cb,'cuenta fallas',True,exit='exitX=0;exitY=0.9;entryX=1;entryY=0.2;'); d6.link(api6,cs6,'HTTP',exit=down)
+d6.guia('El caso de uso depende de un puerto del dominio (ProductCatalog), no de HTTP: el adaptador de infrastructure es el unico que sabe que el catalogo esta en otro servicio.',
+        'El adaptador traduce: 404 del catalogo = ProductNotFound (error de negocio, no se reintenta ni cuenta para el circuito); timeout o 5xx = CatalogUnavailable (se reintenta una vez y cuenta).',
+        'Circuit breaker: tras fallas seguidas se abre y las siguientes llamadas fallan al instante en vez de esperar; despues de 10 s deja pasar 2 de prueba. Reintentar solo es seguro porque es una lectura (GET).',
+        'Flecha llena: llama. Flecha punteada: implementa o mide. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6]))+'</mxfile>',encoding='utf-8')

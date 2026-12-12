@@ -1,6 +1,7 @@
 package com.eshop.catalog.api.rest;
 
 import com.eshop.catalog.api.response.ProductResponse;
+import com.eshop.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.api.response.PageResponse;
 import com.eshop.catalog.api.rest.ApiV1;
@@ -10,6 +11,7 @@ import java.time.Duration;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
 
     private final ListProductsUseCase listProducts;
+    private final GetProductUseCase getProduct;
 
-    public ProductController(ListProductsUseCase listProducts) {
+    public ProductController(ListProductsUseCase listProducts, GetProductUseCase getProduct) {
         this.listProducts = listProducts;
+        this.getProduct = getProduct;
     }
 
     @GetMapping
@@ -32,6 +36,12 @@ public class ProductController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         var body = PageResponse.from(listProducts.listProducts(page, size), ProductResponse::from);
         // El catalogo cambia poco: el navegador lo reutiliza un minuto (private: la API exige sesion).
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate()).body(body);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ProductResponse> get(@PathVariable long id) {
+        var body = ProductResponse.from(getProduct.getProduct(id));
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate()).body(body);
     }
 }

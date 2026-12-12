@@ -26,6 +26,24 @@ paths:
               schema: { $ref: '#/components/schemas/ProductPage' }
         '401': { description: Falta el token o es invalido }
         '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/products/{id}:
+    get:
+      tags: [products]
+      operationId: getProduct
+      summary: Un producto por id (lo consume el carrito)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: El producto (Cache-Control private, max-age=60)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '401': { description: Falta el token o es invalido }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

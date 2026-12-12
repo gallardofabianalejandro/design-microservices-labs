@@ -1,6 +1,8 @@
 package com.eshop.catalog.application.usecase;
 
+import com.eshop.catalog.domain.exception.ProductNotFoundException;
 import com.eshop.catalog.domain.model.Product;
+import com.eshop.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.domain.port.out.ProductRepository;
 import com.eshop.catalog.domain.model.Paged;
@@ -9,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class CatalogUseCaseImpl implements ListProductsUseCase {
+public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCase {
 
     private final ProductRepository products;
 
@@ -24,4 +26,11 @@ public class CatalogUseCaseImpl implements ListProductsUseCase {
         return products.findAll(page, size);
     }
 
+
+    @Override
+    @Cacheable(cacheNames = "product", key = "#productId")
+    @Transactional(readOnly = true)
+    public Product getProduct(long productId) {
+        return products.findById(productId).orElseThrow(() -> new ProductNotFoundException(productId));
+    }
 }

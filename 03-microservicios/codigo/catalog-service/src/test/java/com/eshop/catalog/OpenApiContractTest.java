@@ -53,6 +53,6 @@ class OpenApiContractTest {
         var json = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
         Map<String, Object> actual = new Yaml().load(json);
 
-        assertThat(operations(actual)).containsExactly("GET /api/v1/products").isEqualTo(operations(written));
+        assertThat(operations(actual)).containsExactly("GET /api/v1/products", "GET /api/v1/products/{id}").isEqualTo(operations(written));
     }
 }

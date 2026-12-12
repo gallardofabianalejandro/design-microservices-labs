@@ -1,0 +1,11 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+app:
+  auth:
+    secure-cookie: false
+    registration-enabled: true
+  infra:
+    jwt:
+      secret: test-only-secret-not-for-production-0123456789abcdef

@@ -1,6 +1,6 @@
-# Unidad 4, etapa 1: borde nginx + monolito + catalog-service (base propia). Solo local, no toca Render.
+# Unidad 4, etapa 2: borde nginx + monolito (sin catalogo) + catalog-service. El carrito consulta al catalogo por HTTP.
 #   (primero la SPA: task spa)  cp .env.example .env && docker compose up -d --wait        (entrada: http://localhost:8090)
-# Volver atras (el catalogo lo sirve el monolito): CATALOG_UPSTREAM=monolith docker compose up -d --force-recreate edge
+# Volver al lab 1 completo (catalogo dentro del monolito): usar la imagen eshop-monolith:u1-final y CATALOG_UPSTREAM=monolith
 # Observabilidad (Grafana en :3000): docker compose --profile obs up -d       Carga: docker compose --profile load run --rm k6
 name: eshop-micro
 
@@ -25,8 +25,8 @@ services:
       retries: 10
 
   monolith:
-    # Imagen fija del lab 1 (tag local, nunca latest ni push): lo que corre en Render no cambia.
-    image: gallardofabian/eshop-monolith:u1-final
+    # Copia del monolito sin catalogo (tag local, nunca latest ni push). Render sigue con el lab 1.
+    image: ${MONOLITH_IMAGE:-gallardofabian/eshop-monolith:e2-local}
     environment:
       <<: *otel
       SPRING_PROFILES_ACTIVE: production
@@ -35,10 +35,12 @@ services:
       DB_USERNAME: eshop
       DB_PASSWORD: ${ESHOP_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?}
+      CATALOG_URL: http://catalog-service:8080
       APP_AUTH_REGISTRATION_ENABLED: "true"
       APP_AUTH_SECURE_COOKIE: "false"
     depends_on:
       postgres: {condition: service_healthy}
+      catalog-service: {condition: service_started}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
       interval: 5s
@@ -46,7 +48,7 @@ services:
       start_period: 20s
 
   catalog-service:
-    image: gallardofabian/catalog-service:e1-local
+    image: gallardofabian/catalog-service:e2-local
     environment:
       <<: *otel
       SPRING_PROFILES_ACTIVE: production
@@ -96,4 +98,4 @@ services:
       DURATION: ${DURATION:-30s}
     volumes:
       - ./load:/load:ro
-    command: run /load/catalogo.js
+    command: run /load/${K6_SCRIPT:-catalogo.js}
