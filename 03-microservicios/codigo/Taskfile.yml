@@ -4,18 +4,22 @@ vars:
   NODE_FRONT: '{{default "node" .NODE_FRONT}}'
 tasks:
   verify:
-    desc: Tests + cobertura de catalog-service y del monolito (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
+    desc: Tests + cobertura de catalog-service, basket-service y del monolito (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
     cmds:
       - cmd: mvn -B -ntp verify
         dir: catalog-service
+      - cmd: mvn -B -ntp verify
+        dir: basket-service
       - cmd: mvn -B -ntp verify
         dir: monolith
   images:
-    desc: Imagenes locales (Jib, sin push) de catalog-service y del monolito sin catalogo
+    desc: Imagenes locales (Jib, sin push) de catalog-service, basket-service y del monolito sin catalogo ni carrito
     cmds:
-      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/catalog-service:e2-local
+      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/catalog-service:e3-local
         dir: catalog-service
-      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/eshop-monolith:e2-local
+      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/basket-service:e3-local
+        dir: basket-service
+      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/eshop-monolith:e3-local
         dir: monolith
   spa:
     desc: Compila la SPA del lab 1 para que el borde la sirva (sin tocar 01-monolito)
@@ -23,20 +27,20 @@ tasks:
     cmds:
       - '"{{.NODE_FRONT}}" node_modules/@angular/cli/bin/ng.js build --output-path ../../../03-microservicios/codigo/spa'
   up:
-    desc: Levanta borde + monolito + catalog-service (http://localhost:8090)
+    desc: Levanta borde + monolito + catalog-service + basket-service (http://localhost:8090)
     cmds:
       - cmd: test -f .env || cp .env.example .env
         platform: linux/darwin
       - docker compose up -d --wait
   rollback:
-    desc: Vuelve al lab 1 completo (catalogo dentro del monolito). Borra los datos locales porque la migracion V6 ya elimino el schema catalog
+    desc: Vuelve al lab 1 completo (catalogo dentro del monolito). Borra los datos locales porque la migraciones V6 y V7 ya eliminaron los schemas catalog y basket
     cmds:
       - docker compose down -v
       - MONOLITH_IMAGE=gallardofabian/eshop-monolith:u1-final CATALOG_UPSTREAM=monolith docker compose up -d --wait
   e2e:
-    desc: e2e de las etapas 1 y 2 con el stack levantado (la traza se omite si Grafana no esta arriba)
+    desc: e2e de las etapas 1 a 3 con el stack levantado (la traza se omite si Grafana no esta arriba)
     cmds:
-      - node --test e2e/strangler.test.mjs e2e/cart-catalog.test.mjs
+      - node --test --test-concurrency=1 e2e/strangler.test.mjs e2e/cart-catalog.test.mjs e2e/checkout.test.mjs
   load:
     desc: k6 contra el borde (K6_SCRIPT=catalogo.js o carrito.js)
     cmds:

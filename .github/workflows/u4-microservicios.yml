@@ -35,6 +35,10 @@ jobs:
       - name: Tests y cobertura
         if: steps.secret.outputs.ok == 'true'
         run: mvn -B -ntp verify
+      - name: Tests y cobertura de basket-service
+        if: steps.secret.outputs.ok == 'true'
+        working-directory: 03-microservicios/codigo/basket-service
+        run: mvn -B -ntp verify
       - name: Tests y cobertura del monolito (usa el ecosistema 2.8.0)
         if: steps.secret.outputs.ok == 'true'
         working-directory: 03-microservicios/codigo/monolith
