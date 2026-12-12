@@ -1,5 +1,7 @@
 name: u4-microservicios
 # Solo corre cuando cambia la unidad 4 (los workflows dentro de cada codigo/ no los ejecuta GitHub).
+# Requiere el secreto GH_PACKAGES_TOKEN (PAT con read:packages): el GITHUB_TOKEN de este repo no puede leer los
+# paquetes del repo del ecosistema. Sin el secreto el job avisa y se salta los pasos de build en vez de fallar.
 on:
   push:
     paths: ['03-microservicios/**', '.github/workflows/u4-microservicios.yml']
@@ -8,16 +10,28 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      GH_PACKAGES_USER: ${{ github.repository_owner }}
+      GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
     defaults:
       run:
         working-directory: 03-microservicios/codigo/catalog-service
     steps:
+      - name: Revisar el secreto
+        id: secret
+        working-directory: .
+        run: |
+          if [ -z "$GH_PACKAGES_TOKEN" ]; then
+            echo "::warning::Falta el secreto GH_PACKAGES_TOKEN (PAT con read:packages): no se corre el build."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.secret.outputs.ok == 'true'
       - uses: actions/setup-java@v4
+        if: steps.secret.outputs.ok == 'true'
         with: { distribution: temurin, java-version: '25', cache: maven }
-      # El ecosistema se resuelve desde GitHub Packages (ver docs del ecosistema); el token solo lee paquetes.
       - name: Tests y cobertura
-        env:
-          GH_PACKAGES_USER: ${{ github.actor }}
-          GH_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: steps.secret.outputs.ok == 'true'
         run: mvn -B -ntp verify
