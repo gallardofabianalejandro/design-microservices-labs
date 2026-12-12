@@ -1,0 +1,289 @@
+openapi: 3.1.0
+info:
+  title: Ordering service API
+  version: 1.0.0
+  description: 'Pedidos del eShop (unidad 4, etapa 4): checkout idempotente que lee
+    y vacia el carrito en basket-service. Errores RFC 9457 con errorCode estable,
+    montos como string decimal, usuario siempre desde el token.'
+servers:
+- url: /
+security:
+- bearerAuth: []
+paths:
+  /api/v1/orders:
+    post:
+      tags:
+      - orders
+      operationId: createOrder
+      summary: Confirma el carrito como pedido. Idempotente por Idempotency-Key
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: UUID generado por el cliente por intento de compra; reintentar
+          con el mismo devuelve el mismo pedido
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Checkout'
+      responses:
+        '201':
+          description: Pedido creado
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '200':
+          description: Reintento con la misma Idempotency-Key y la misma direccion
+            (mismo pedido)
+          headers:
+            Location:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: string
+                enum:
+                - 'true'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+    get:
+      tags:
+      - orders
+      operationId: listOrders
+      summary: Pedidos del usuario, el mas reciente primero
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Pagina de pedidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '422':
+          $ref: '#/components/responses/Problem'
+  /api/v1/orders/{id}:
+    get:
+      tags:
+      - orders
+      operationId: getOrder
+      summary: Detalle de un pedido propio (404 si es de otro usuario)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Pedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '404':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      required:
+      - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        errorCode:
+          type: string
+          description: Codigo estable para que el front decida que hacer (CART_VERSION_MISMATCH,
+            EMPTY_CART, ...)
+        timestamp:
+          type: string
+          format: date-time
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string
+    Page:
+      type: object
+      required:
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+    Line:
+      type: object
+      required:
+      - productId
+      - name
+      - unitPrice
+      - quantity
+      - subtotal
+      properties:
+        productId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        unitPrice:
+          type: string
+        quantity:
+          type: integer
+        subtotal:
+          type: string
+    Address:
+      type: object
+      required:
+      - firstName
+      - lastName
+      - emailAddress
+      - addressLine
+      properties:
+        firstName:
+          type: string
+          maxLength: 100
+        lastName:
+          type: string
+          maxLength: 100
+        emailAddress:
+          type: string
+          format: email
+          maxLength: 200
+        addressLine:
+          type: string
+          maxLength: 300
+    Checkout:
+      type: object
+      required:
+      - shippingAddress
+      properties:
+        shippingAddress:
+          $ref: '#/components/schemas/Address'
+    Order:
+      type: object
+      required:
+      - id
+      - items
+      - total
+      - currency
+      - status
+      - createdAt
+      - shippingAddress
+      properties:
+        id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Line'
+        total:
+          type: string
+        currency:
+          type: string
+        status:
+          type: string
+          enum:
+          - PLACED
+        createdAt:
+          type: string
+          format: date-time
+        shippingAddress:
+          $ref: '#/components/schemas/Address'
+    OrderSummary:
+      type: object
+      required:
+      - id
+      - total
+      - currency
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        total:
+          type: string
+        currency:
+          type: string
+        status:
+          type: string
+          enum:
+          - PLACED
+        createdAt:
+          type: string
+          format: date-time
+    OrderPage:
+      allOf:
+      - $ref: '#/components/schemas/Page'
+      - type: object
+        required:
+        - content
+        properties:
+          content:
+            type: array
+            items:
+              $ref: '#/components/schemas/OrderSummary'
