@@ -1,0 +1,360 @@
+openapi: 3.1.0
+info:
+  title: eShop API
+  version: 1.0.0
+  description: |
+    API del backend del eShop (lab 1). Contrato escrito a mano: es la fuente de verdad del front.
+    Convenciones: JSON, errores RFC 9457 (application/problem+json) con errorCode estable, montos como string decimal,
+    paginacion page (desde 0) y size (max 100), usuario siempre desde el token.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Inicia sesion; devuelve el access token y setea la cookie de refresh
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Sesion iniciada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessToken' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Crea una cuenta (solo si el registro esta habilitado)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refresh
+      summary: Renueva el access token con la cookie de refresh (exige X-Requested-With)
+      security: []
+      responses:
+        '200':
+          description: Token renovado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessToken' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Cierra la sesion y limpia la cookie de refresh
+      security: []
+      responses:
+        '204':
+          description: Sesion cerrada
+  /api/auth/me:
+    get:
+      tags: [auth]
+      operationId: me
+      summary: Usuario autenticado
+      responses:
+        '200':
+          description: Usuario
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/cart:
+    get:
+      tags: [cart]
+      operationId: getCart
+      summary: Carrito del usuario (vacio con version 0 si no existe). Devuelve ETag con la version
+      responses:
+        '200':
+          description: Carrito
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+  /api/v1/cart/items/{productId}:
+    parameters:
+      - { $ref: '#/components/parameters/ProductId' }
+      - { $ref: '#/components/parameters/IfMatch' }
+    put:
+      tags: [cart]
+      operationId: setCartItemQuantity
+      summary: Deja el producto con esa cantidad (lo agrega si no estaba). Repetirlo da el mismo resultado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetQuantity' }
+      responses:
+        '200':
+          description: Carrito actualizado
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [cart]
+      operationId: removeCartItem
+      summary: Quita el producto del carrito (404 si no estaba)
+      responses:
+        '200':
+          description: Carrito actualizado
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders:
+    post:
+      tags: [orders]
+      operationId: createOrder
+      summary: Confirma el carrito como pedido. Idempotente por Idempotency-Key
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID generado por el cliente por intento de compra; reintentar con el mismo devuelve el mismo pedido
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Checkout' }
+      responses:
+        '201':
+          description: Pedido creado
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '200':
+          description: Reintento con la misma Idempotency-Key y la misma direccion (mismo pedido)
+          headers:
+            Location: { schema: { type: string } }
+            Idempotency-Replayed: { schema: { type: string, enum: ['true'] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [orders]
+      operationId: listOrders
+      summary: Pedidos del usuario, el mas reciente primero
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200':
+          description: Pagina de pedidos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/orders/{id}:
+    get:
+      tags: [orders]
+      operationId: getOrder
+      summary: Detalle de un pedido propio (404 si es de otro usuario)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Pedido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag del carrito que leyo el cliente (la version entre comillas)
+      schema: { type: string }
+  headers:
+    ETag:
+      description: Version del carrito entre comillas
+      schema: { type: string }
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Problem:
+      type: object
+      required: [status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errorCode:
+          type: string
+          description: Codigo estable para que el front decida que hacer (CART_VERSION_MISMATCH, EMPTY_CART, ...)
+        timestamp: { type: string, format: date-time }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string }
+    AccessToken:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken: { type: string }
+    Me:
+      type: object
+      required: [username, roles]
+      properties:
+        username: { type: string }
+        roles: { type: array, items: { type: string } }
+    Product:
+      type: object
+      required: [id, name, description, price, currency, imageUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        price: { type: string, description: Decimal como string, example: '19.99' }
+        currency: { type: string, example: USD }
+        imageUrl: { type: string }
+    ProductPage:
+      allOf:
+        - { $ref: '#/components/schemas/Page' }
+        - type: object
+          required: [content]
+          properties:
+            content: { type: array, items: { $ref: '#/components/schemas/Product' } }
+    Page:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    Line:
+      type: object
+      required: [productId, name, unitPrice, quantity, subtotal]
+      properties:
+        productId: { type: integer, format: int64 }
+        name: { type: string }
+        unitPrice: { type: string }
+        quantity: { type: integer }
+        subtotal: { type: string }
+    Cart:
+      type: object
+      required: [items, total, currency, version]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        total: { type: string }
+        currency: { type: string }
+        version: { type: integer, format: int64 }
+    SetQuantity:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer, minimum: 1, maximum: 99 }
+    Address:
+      type: object
+      required: [firstName, lastName, emailAddress, addressLine]
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        emailAddress: { type: string, format: email, maxLength: 200 }
+        addressLine: { type: string, maxLength: 300 }
+    Checkout:
+      type: object
+      required: [shippingAddress]
+      properties:
+        shippingAddress: { $ref: '#/components/schemas/Address' }
+    Order:
+      type: object
+      required: [id, items, total, currency, status, createdAt, shippingAddress]
+      properties:
+        id: { type: string, format: uuid }
+        items: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        total: { type: string }
+        currency: { type: string }
+        status: { type: string, enum: [PLACED] }
+        createdAt: { type: string, format: date-time }
+        shippingAddress: { $ref: '#/components/schemas/Address' }
+    OrderSummary:
+      type: object
+      required: [id, total, currency, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        total: { type: string }
+        currency: { type: string }
+        status: { type: string, enum: [PLACED] }
+        createdAt: { type: string, format: date-time }
+    OrderPage:
+      allOf:
+        - { $ref: '#/components/schemas/Page' }
+        - type: object
+          required: [content]
+          properties:
+            content: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
