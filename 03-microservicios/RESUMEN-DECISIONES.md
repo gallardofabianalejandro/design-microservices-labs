@@ -8,10 +8,15 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 | **E1** | catalog-service con base propia + borde nginx (strangler, rollback) | **Hecha** (local, compose) |
 | **E2** | basket → catalog por @HttpExchange; timeouts, reintentos en GET, circuit breaker, trazas distribuidas; `httpclient` y `resilience` arreglados en el ecosistema; baja del seed duplicado | **Hecha** (local, compose) |
 | **E3** | basket-service; checkout repartido (pedido primero, vaciar carrito después, reintento idempotente); opción `jwt-resource` del archetype | **Hecha** (local, compose) |
-| E4 | ordering-service | Pendiente |
+| **E4** | ordering-service (generado con el archetype `jwt-resource`); el monolito queda solo con identity | **Hecha** (local, compose) |
 | E5 | identity-service + RS256/JWKS | Pendiente |
 | E6 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
 | E7 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
+
+## Etapa 4 en una mirada
+- **Qué cambió:** los pedidos viven en ordering-service (base `ordering`); el borde manda `/api/v1/orders` ahí. El monolito de `03` es solo identity. ordering-service nació del archetype (`jwt-resource`) y se extrajo al starter de errores lo repetido en tres servicios (E3b).
+- **Medido:** e2e 13/14, Playwright 14/14, k6 del carrito p95 158 ms y 0 % de errores.
+- **Decisiones:** [ADR-U4-008](docs/adr/ADR-U4-008-ordering-service-y-monolito-solo-identity.md); detalle en [SDD-U4-E4](docs/SDD-U4-E4.md).
 
 ## Etapa 3 en una mirada
 - **Qué cambió:** el carrito es basket-service (base propia); el checkout del monolito lo lee y lo vacía por HTTP. Con basket caído el checkout responde 503 `BASKET_UNAVAILABLE` sin crear nada; si falla solo el vaciado, el pedido queda y reintentar con la misma clave lo completa.

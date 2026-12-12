@@ -1,0 +1,9 @@
+{
+  "artifactId": "ordering-service",
+  "groupId": "com.eshop",
+  "basePackage": "com.eshop.ordering",
+  "archetype": "com.nacionservicios.emv:microservice-hexagonal-archetype:2.9.0",
+  "bomVersion": "2.9.0",
+  "capabilities": "core,errors,observability,openapi,persistence,testing,httpclient,resilience,jwt-resource",
+  "imageName": "gallardofabian/ordering-service"
+}

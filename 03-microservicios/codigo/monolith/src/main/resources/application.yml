@@ -35,86 +35,6 @@ spring:
     validate-on-migrate: true
 
 # Catalogo en su propio servicio: timeouts cortos, reintento solo en GET y circuito que abre tras fallos seguidos.
-resilience4j:
-  retry:
-    instances:
-      basket:
-        max-attempts: 2
-        wait-duration: 100ms
-        retry-exceptions:
-          - com.eshop.monolith.ordering.domain.exception.CartUnavailableException
-        ignore-exceptions:
-          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
-  circuitbreaker:
-    instances:
-      basket:
-        sliding-window-size: 10
-        minimum-number-of-calls: 5
-        failure-rate-threshold: 50
-        wait-duration-in-open-state: 10s
-        permitted-number-of-calls-in-half-open-state: 2
-        record-exceptions:
-          - com.eshop.monolith.ordering.domain.exception.CartUnavailableException
-
-server:
-  port: ${PORT:8080}
-  compression:
-    # SERVER_COMPRESSION_ENABLED=false si hay LB/CDN delante que ya comprime
-    enabled: ${SERVER_COMPRESSION_ENABLED:true}
-    min-response-size: 1024
-    mime-types: application/json,application/problem+json,application/xml,text/html,text/plain,text/css,text/javascript
-  http2:
-    enabled: true
-  shutdown: graceful
-
-logging:
-  level:
-    root: INFO
-  pattern:
-    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
-  include-application-name: false
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  endpoint:
-    health:
-      show-details: when_authorized
-      probes:
-        enabled: true
-  health:
-    livenessstate:
-      enabled: true
-    readinessstate:
-      enabled: true
-  info:
-    git:
-      mode: simple
-  tracing:
-    export:
-      enabled: ${TRACING_ENABLED:${OBSERVABILITY_ENABLED:false}}
-    sampling:
-      probability: ${TRACING_SAMPLING:1.0}
-  otlp:
-    metrics:
-      export:
-        enabled: ${OBSERVABILITY_ENABLED:false}
-        url: ${METRICS_EXPORT_URL:http://localhost:4318/v1/metrics}
-  opentelemetry:
-    tracing:
-      export:
-        otlp:
-          endpoint: ${TRACES_EXPORT_URL:http://localhost:4318/v1/traces}
-    logging:
-      export:
-        otlp:
-          endpoint: ${LOGS_EXPORT_URL:http://localhost:4318/v1/logs}
-  logging:
-    export:
-      otlp:
-        enabled: ${OBSERVABILITY_ENABLED:false}
 
 app:
   auth:
@@ -131,13 +51,6 @@ app:
     errors:
       enabled: true
       include-stack-trace: false
-    httpclient:
-      connect-timeout: 1s
-      read-timeout: 2s
-      relay-authorization: true
-  ordering:
-    basket:
-      url: ${BASKET_URL:http://localhost:8082}
 
 ---
 spring:

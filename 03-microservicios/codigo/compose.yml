@@ -1,4 +1,4 @@
-# Unidad 4, etapa 3: borde nginx + monolito (usuarios y pedidos) + catalog-service + basket-service. El carrito consulta al catalogo; el checkout lee y vacia el carrito por HTTP.
+# Unidad 4, etapa 4: borde nginx + monolito (solo usuarios) + catalog-service + basket-service + ordering-service. El carrito consulta al catalogo; el checkout (ordering) lee y vacia el carrito por HTTP.
 #   (primero la SPA: task spa)  cp .env.example .env && docker compose up -d --wait        (entrada: http://localhost:8090)
 # Volver al lab 1 completo (catalogo dentro del monolito): usar la imagen eshop-monolith:u1-final y CATALOG_UPSTREAM=monolith
 # Observabilidad (Grafana en :3000): docker compose --profile obs up -d       Carga: docker compose --profile load run --rm k6
@@ -18,6 +18,7 @@ services:
       ESHOP_DB_PASSWORD: ${ESHOP_DB_PASSWORD:?}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?}
       BASKET_DB_PASSWORD: ${BASKET_DB_PASSWORD:?}
+      ORDERING_DB_PASSWORD: ${ORDERING_DB_PASSWORD:?}
     volumes:
       - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -27,7 +28,7 @@ services:
 
   monolith:
     # Copia del monolito sin catalogo (tag local, nunca latest ni push). Render sigue con el lab 1.
-    image: ${MONOLITH_IMAGE:-gallardofabian/eshop-monolith:e3-local}
+    image: ${MONOLITH_IMAGE:-gallardofabian/eshop-monolith:e4-local}
     environment:
       <<: *otel
       SPRING_PROFILES_ACTIVE: production
@@ -36,12 +37,10 @@ services:
       DB_USERNAME: eshop
       DB_PASSWORD: ${ESHOP_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?}
-      BASKET_URL: http://basket-service:8080
       APP_AUTH_REGISTRATION_ENABLED: "true"
       APP_AUTH_SECURE_COOKIE: "false"
     depends_on:
       postgres: {condition: service_healthy}
-      basket-service: {condition: service_started}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
       interval: 5s
@@ -49,7 +48,7 @@ services:
       start_period: 20s
 
   catalog-service:
-    image: gallardofabian/catalog-service:e3-local
+    image: gallardofabian/catalog-service:e4-local
     environment:
       <<: *otel
       SPRING_PROFILES_ACTIVE: production
@@ -67,7 +66,7 @@ services:
       start_period: 20s
 
   basket-service:
-    image: gallardofabian/basket-service:e3-local
+    image: gallardofabian/basket-service:e4-local
     environment:
       <<: *otel
       SPRING_PROFILES_ACTIVE: production
@@ -77,6 +76,25 @@ services:
       DB_PASSWORD: ${BASKET_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?}
       CATALOG_URL: http://catalog-service:8080
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  ordering-service:
+    image: gallardofabian/ordering-service:e4-local
+    environment:
+      <<: *otel
+      SPRING_PROFILES_ACTIVE: production
+      DB_HOST: postgres
+      DB_NAME: ordering
+      DB_USERNAME: ordering_svc
+      DB_PASSWORD: ${ORDERING_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?}
+      BASKET_URL: http://basket-service:8080
     depends_on:
       postgres: {condition: service_healthy}
     healthcheck:
@@ -99,6 +117,7 @@ services:
       monolith: {condition: service_healthy}
       catalog-service: {condition: service_healthy}
       basket-service: {condition: service_healthy}
+      ordering-service: {condition: service_healthy}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/edge-health | grep -q ok"]
       interval: 5s

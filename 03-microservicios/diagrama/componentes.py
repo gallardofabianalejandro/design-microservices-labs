@@ -146,5 +146,39 @@ d7.guia('Primero se lee (sin efectos), despues se crea el pedido en una sola tra
         'El GET se reintenta solo (es una lectura); el DELETE no, porque lo reintenta el cliente con la misma clave.',
         'Flecha llena: llama. Flecha punteada: describe un riesgo. Probado solo en local.')
 
+v8=Page('Vista general 8 - microservicios E4'); v8.title('eShop - arquitectura general (unidad 4, etapa 4: los pedidos son ordering-service y el monolito queda solo con identidad, solo local)')
+nav8=v8.card('googlechrome','#4285F4','Navegador','usuario final',40,380,230,80)
+v8.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,40,1430,860,'group',True)
+edge8=v8.card('nginx','#009639','Borde nginx :8090','/api/v1/products -> catalog\n/api/v1/cart -> basket\n/api/v1/orders -> ordering\n/api/ -> monolito  ·  / -> SPA',340,350,340,140)
+cat8=v8.card('springboot','#6DB33F','catalog-service','GET /api/v1/products',900,70,340,90)
+bas8=v8.card('springboot','#6DB33F','basket-service','carrito con version y ETag',900,250,340,90)
+ord8=v8.card('springboot','#6DB33F','ordering-service (NUEVO)','checkout idempotente, pedidos\ngenerado con el archetype jwt-resource',900,450,340,110,border='#2e7d32')
+mon8=v8.card('springboot','#6DB33F','eshop-monolith (solo identity)','usuarios, login, refresh\nemite el access token',900,690,340,100)
+d1=v8.box('<b>base catalog</b>',1400,75,260,80,'db',shape='db'); d2=v8.box('<b>base basket</b>',1400,255,260,80,'db',shape='db'); d3=v8.box('<b>base ordering</b>\n+ idempotency_keys',1400,460,260,90,'db',shape='db'); d4=v8.box('<b>base eshop</b>\nschema identity',1400,695,260,90,'db',shape='db')
+v8.link(nav8,edge8,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v8.link(edge8,cat8,'',exit='exitX=1;exitY=0.1;entryX=0;entryY=0.5;'); v8.link(edge8,bas8,'',exit='exitX=1;exitY=0.35;entryX=0;entryY=0.5;'); v8.link(edge8,ord8,'pedidos',exit='exitX=1;exitY=0.65;entryX=0;entryY=0.5;'); v8.link(edge8,mon8,'login',exit='exitX=1;exitY=0.95;entryX=0;entryY=0.5;')
+v8.link(bas8,cat8,'GET /products/{id}',exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;'); v8.link(ord8,bas8,'checkout: GET y DELETE cart',exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;')
+for a,b in ((cat8,d1),(bas8,d2),(ord8,d3),(mon8,d4)): v8.link(a,b,'JDBC',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v8.guia('Etapa 4: los pedidos salieron del monolito. Cada servicio tiene su base y su rol; el monolito conserva solo la identidad (usuarios y login).',
+        'ordering-service sabe quien es el usuario por el token (lo valida solo) y le pide el carrito a basket-service al confirmar la compra; no necesita llamar a identity.',
+        'El borde reparte cada ruta al servicio dueño. Si un servicio cae, solo falla lo suyo (y lo que dependa de el, con 503 claro).',
+        'Flecha llena: llamada. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d8=Page('Detalle E4'); d8.title('Como nace un servicio nuevo (etapa 4 de la unidad 4): archetype + codigo movido')
+a1=d8.box('<b>archetype 2.9.0</b>\ncapacidades: core, errors, observability,\nopenapi, persistence, httpclient, resilience,\n<b>jwt-resource</b> (includeSample=false)',40,60,360,120,'infra')
+a2=d8.box('<b>Lo que ya trae</b>\nvalidacion del token (401 sin token)\nPostgreSQL + Flyway + Testcontainers\nArchUnit, Taikai, NullAway, JaCoCo',40,260,360,110,'app')
+a3=d8.box('<b>Lo que se agrega</b>\nel dominio de ordering movido tal cual\nV1 de Flyway propio (schema ordering)\nadaptador HTTP a basket-service',40,450,360,110,'api')
+d8.box('ordering-service resultante (hexagonal)',520,40,780,560,'group',True)
+b1=d8.box('api.rest\nOrderController (checkout, listado, detalle)\nOrderingExceptionHandler: 503 BASKET_UNAVAILABLE',560,90,340,90,'api')
+b2=d8.box('application.usecase\nCheckoutUseCaseImpl (clave idempotente)',560,240,340,70,'app')
+b3=d8.box('domain\nOrder, CartSnapshot, puertos CartClient,\nOrderRepository, IdempotencyGuard',560,380,340,90,'port')
+b4=d8.box('infrastructure\nbasket (HTTP + circuit breaker), persistence (JPA),\nconfig (JwtResourceSecurityConfig)',940,380,340,90,'infra')
+e8=d8.box('<b>basket-service</b>\nGET/DELETE /api/v1/cart',940,500,340,70,'ext')
+d8.link(a1,a2,'genera',exit=down); d8.link(a2,a3,'se completa con',exit=down)
+d8.link(b1,b2,'port.in',exit=down); d8.link(b2,b3,'usa puertos',exit=down); d8.link(b4,b3,'implementa',True,exit='exitX=0;exitY=0.5;entryX=1;entryY=0.5;'); d8.link(b4,e8,'HTTP',exit=down)
+d8.guia('Un servicio nuevo se genera con el archetype y trae la seguridad (solo valida tokens), la base y las pruebas de arquitectura; despues solo se agrega lo propio del negocio.',
+        'El dominio de ordering se movio sin reescribirse: solo cambio el paquete. La unica pieza nueva es el adaptador que habla con basket-service.',
+        'Si algo se repite en tres servicios (como la fabrica de errores), se lleva al ecosistema en vez de copiarlo otra vez.',
+        'Flecha llena: llama. Flecha punteada: implementa. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8]))+'</mxfile>',encoding='utf-8')

@@ -1,6 +1,6 @@
 {
   "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
-  "subtitle": "Etapas 1 a 3: catalog-service, borde nginx, llamada del carrito al catálogo y carrito como servicio, solo local · 2026-12-12",
+  "subtitle": "Etapas 1 a 4: catalog, basket y ordering como servicios, borde nginx y monolito solo con identidad, solo local · 2026-12-12",
   "output": "Historial-arquitectura-unidad-4",
   "sections": [
     {
@@ -655,6 +655,132 @@
           [
             "En el lab",
             "CheckoutUseCaseImpl + 12 pruebas unitarias + 4 e2e."
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Etapa 4: los pedidos pasan a ordering-service",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: los pedidos viven en ordering-service (base ordering, rol propio, idempotency_keys propia). El monolito de la carpeta 03 queda solo con identidad (usuarios y login). Qué no cambió: Render y el monolito del lab 1.",
+        "ordering-service se generó con el archetype 2.9.0 usando la opción jwt-resource (primer uso real) y recibió el dominio de pedidos movido sin reescribir. El usuario sale del token; el carrito se pide a basket-service como en la etapa 3.",
+        "Reutilización: la fábrica de errores, la marca @ApiV1 y el handler de validación estaban copiados en tres servicios; se llevaron al starter de errores del ecosistema (PR #65). Detalle en SDD-U4-E4 y ADR-U4-008."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 4",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-8-u4e4.png",
+        "width_mm": 175,
+        "caption": "Cuatro servicios, cuatro bases; el monolito queda con identidad"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 4",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e4.png",
+        "width_mm": 175,
+        "caption": "Cómo nace un servicio: archetype + código movido"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 4",
+      "paragraphs": [
+        "ordering-service: 54 tests (dominio, caso de uso, adaptador del carrito contra HTTP real, JPA con Testcontainers, JWT real, flujo completo con carrito simulado, contrato OpenAPI, reinicio). Monolito de 03: 58 tests (solo identidad).",
+        "e2e: 13 de 14 (la traza se omite sin Grafana). Playwright del lab 1: 14 de 14 por el borde. k6 del carrito (20 usuarios, 30 s): p95 158 ms y 0 % de errores; una primera corrida en frío dio 485 ms y se repitió."
+      ]
+    },
+    {
+      "heading": "Ref card de la etapa 4",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Pieza",
+          "Qué resuelve",
+          "Qué todavía no",
+          "Imprescindible"
+        ],
+        "col_widths_mm": [
+          34,
+          50,
+          52,
+          34
+        ],
+        "rows": [
+          [
+            "Servicio generado por archetype",
+            "Nace con seguridad, base y pruebas de arquitectura",
+            "Hay que mantener el archetype",
+            "Sí, desde el 3er servicio"
+          ],
+          [
+            "Dominio movido sin reescribir",
+            "Riesgo bajo, mismo contrato",
+            "Arrastra decisiones viejas",
+            "Sí, en un strangler"
+          ],
+          [
+            "Idempotencia en la base del servicio",
+            "Cada servicio es dueño de su tabla",
+            "No hay clave global entre servicios",
+            "Sí, con pagos o pedidos"
+          ],
+          [
+            "Extraer tras 3 usos",
+            "Menos copia y más consistencia",
+            "Cambia todos los servicios a la vez",
+            "Sí, cuando duele repetir"
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Fichas de la etapa 4",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Ficha 7",
+          "Servicio nuevo desde el archetype"
+        ],
+        "col_widths_mm": [
+          34,
+          136
+        ],
+        "rows": [
+          [
+            "Beneficios",
+            "Un servicio protegido y probado se arma en minutos; ArchUnit, Taikai y NullAway pasan desde el primer verify."
+          ],
+          [
+            "Lo que NO mejora",
+            "No escribe el negocio: el dominio hay que moverlo o escribirlo."
+          ],
+          [
+            "Cuándo sí",
+            "Cada servicio nuevo del mismo ecosistema."
+          ],
+          [
+            "Cuándo no",
+            "Un servicio con otra pila o una prueba descartable."
+          ],
+          [
+            "¿Imprescindible?",
+            "No, pero evita copiar y pegar y la deriva entre servicios."
+          ],
+          [
+            "Prerrequisitos",
+            "Archetype publicado y capacidades elegidas (aquí jwt-resource, includeSample=false)."
+          ],
+          [
+            "Costo",
+            "Mantener el archetype y su matriz de pruebas."
+          ],
+          [
+            "En el lab",
+            "ordering-service: generado, 54 tests y e2e verdes."
           ]
         ]
       }

@@ -42,7 +42,7 @@ test('strangler: el listado lo sirve catalog-service', async () => {
 });
 
 test('el resto de la API sigue en el monolito', async () => {
-  const res = await fetch(BASE + '/api/v1/orders', { headers: { Authorization: 'Bearer ' + token } });
+  const res = await fetch(BASE + '/api/auth/me', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(res.headers.get('x-upstream'), 'monolith');
   assert.equal(res.status, 200);
 });

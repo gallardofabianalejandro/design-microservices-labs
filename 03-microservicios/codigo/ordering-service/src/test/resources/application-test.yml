@@ -1,0 +1,11 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+app:
+  web:
+    username: test
+    password: test
+  resource:
+    jwt:
+      secret: test-only-secret-test-only-secret-0123456789

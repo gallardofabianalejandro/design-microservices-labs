@@ -1,6 +1,6 @@
 # Unidad 4 — microservicios (código)
 
-Etapa 3: borde nginx + monolito (usuarios y pedidos, copia en `monolith/`) + **catalog-service** + **basket-service**. El carrito consulta al catálogo por HTTP con timeouts, reintento en GET y circuit breaker; el checkout del monolito lee y vacía el carrito por HTTP (pedido primero, vaciado después, reintento con la misma Idempotency-Key). Solo local; Render sigue con el monolito del lab 1.
+Etapa 4: borde nginx + monolito (solo identidad, copia en `monolith/`) + **catalog-service** + **basket-service** + **ordering-service**. El carrito consulta al catálogo por HTTP con timeouts, reintento en GET y circuit breaker; el checkout (ordering-service) lee y vacía el carrito por HTTP (pedido primero, vaciado después, reintento con la misma Idempotency-Key). Solo local; Render sigue con el monolito del lab 1.
 
 ```
 cp .env.example .env
@@ -13,4 +13,4 @@ Observabilidad (traza distribuida en Tempo): `OBSERVABILITY_ENABLED=true docker 
 
 Los servicios usan el ecosistema 2.8.0 (`httpclient` y `resilience` corregidos). Está publicado en GitHub Packages (`GH_PACKAGES_TOKEN` con `read:packages`).
 
-Diseño, decisiones y pruebas: [`../docs/SDD-U4-E1.md`](../docs/SDD-U4-E1.md), [`../docs/SDD-U4-E2.md`](../docs/SDD-U4-E2.md), [`../docs/SDD-U4-E3.md`](../docs/SDD-U4-E3.md) y [`../RESUMEN-DECISIONES.md`](../RESUMEN-DECISIONES.md).
+Diseño, decisiones y pruebas: [`../docs/SDD-U4-E1.md`](../docs/SDD-U4-E1.md), [`../docs/SDD-U4-E2.md`](../docs/SDD-U4-E2.md), [`../docs/SDD-U4-E3.md`](../docs/SDD-U4-E3.md), [`../docs/SDD-U4-E4.md`](../docs/SDD-U4-E4.md) y [`../RESUMEN-DECISIONES.md`](../RESUMEN-DECISIONES.md).
