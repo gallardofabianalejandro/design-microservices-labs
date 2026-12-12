@@ -3,10 +3,14 @@ import base64, html, pathlib, sys
 ICONS=pathlib.Path(__file__).parent/'iconos'
 FILL={'front':('#d5e8d4','#82b366'),'api':('#dae8fc','#6c8ebf'),'app':('#fff2cc','#d6b656'),'port':('#ffffff','#666666'),'infra':('#e1d5e7','#9673a6'),'db':('#f5f5f5','#666666'),'ext':('#ffe6cc','#d79b00'),'group':('#fbfbfb','#999999')}
 class Page:
-    def __init__(s,name): s.name=name; s.c=[]; s.n=0
+    def __init__(s,name): s.name=name; s.c=[]; s.n=0; s.area=[10**6,0,0]; s.tiene_guia=False
+    def _medir(s,x,y,w,h): s.area=[min(s.area[0],x),max(s.area[1],x+w),max(s.area[2],y+h)]
+    def guia(s,*lineas):
+        x0,x1,y1=s.area
+        s.box(chr(10).join(('<b>Como leer este diagrama</b>',)+lineas),x0,y1+30,max(x1-x0,900),40+24*len(lineas),'ext'); s.tiene_guia=True
     def _id(s): s.n+=1; return f'n{s.n}'
     def box(s,text,x,y,w,h,kind,group=False,shape=''):
-        i=s._id(); f,k=FILL[kind]
+        s._medir(x,y,w,h); i=s._id(); f,k=FILL[kind]
         st=f'rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor={f};strokeColor={k};fontSize=12;'
         if group: st+='verticalAlign=top;align=left;spacingLeft=14;spacingTop=4;fontStyle=1;fontSize=13;'
         if shape=='db': st=f'shape=cylinder3;whiteSpace=wrap;html=1;size=12;fillColor={f};strokeColor={k};fontSize=12;'
@@ -17,7 +21,7 @@ class Page:
         data=base64.b64encode(svg.encode()).decode()
         s.c.append(f'<mxCell id="{s._id()}" value="" style="shape=image;imageAspect=0;aspect=fixed;image=data:image/svg+xml,{data};" vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="{size}" height="{size}" as="geometry"/></mxCell>')
     def card(s,icon,color,title,sub,x,y,w,h,border=None):
-        i=s._id()
+        s._medir(x,y,w,h); i=s._id()
         s.c.append(f'<mxCell id="{i}" value="{html.escape("<b>"+title+"</b><br><font color=#555555>"+sub.replace(chr(10),"<br>")+"</font>")}" style="rounded=1;arcSize=10;shadow=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor={border or color};strokeWidth=2;align=left;spacingLeft=70;fontSize=12;" vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>')
         s.icon(icon,color,x+14,y+(h-44)//2)
         return i
@@ -25,7 +29,9 @@ class Page:
     def link(s,a,b,label='',dashed=False,exit=None):
         st='endArrow=block;endFill=1;html=1;rounded=1;edgeStyle=orthogonalEdgeStyle;fontSize=11;labelBackgroundColor=#ffffff;'+('dashed=1;' if dashed else '')+(exit or '')
         s.c.append(f'<mxCell id="{s._id()}" value="{html.escape(label)}" style="{st}" edge="1" parent="1" source="{a}" target="{b}"><mxGeometry relative="1" as="geometry"/></mxCell>')
-    def xml(s,i): return f'<diagram id="p{i}" name="{html.escape(s.name)}"><mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>{"".join(s.c)}</root></mxGraphModel></diagram>'
+    def xml(s,i):
+        if not s.tiene_guia: raise SystemExit(f'Falta la nota guia() en la pagina {s.name}')
+        return f'<diagram id="p{i}" name="{html.escape(s.name)}"><mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>{"".join(s.c)}</root></mxGraphModel></diagram>'
 
 down='exitX=0.5;exitY=1;entryX=0.5;entryY=0;'
 # Etapa 1
@@ -183,6 +189,30 @@ for i,y in ((1,100),(2,360)):
     d4.link(lb,g,'',exit=f'exitX=1;exitY={0.25 if i==1 else 0.75};entryX=0;entryY=0.5;')
     d4.link(g,db,'',exit=f'exitX=1;exitY=0.5;entryX=0;entryY={0.3 if i==1 else 0.7};')
 d4.link(cl,lb,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+
+# Cada pagina lleva su nota "Como leer" para quien no conoce las piezas; sin ella el script falla.
+NGINX='nginx: balanceador de carga. Recibe cada peticion y la envia a una u otra instancia segun lo configurado (LB=): por turnos, menos conexiones, IP, token o peso.'
+LOCAL='Probado solo en local con docker compose; en Render corre una sola instancia. Las cifras de 1 CPU usan API_CPUS=1.0 (por defecto 0,5).'
+K6='k6: herramienta de prueba que simula muchos usuarios a la vez (llamadas HTTP, sin navegador). No existe en produccion.'
+HEXA='Capas (hexagonal): api recibe HTTP; application coordina cada caso de uso; los puertos (port.in / port.out) son interfaces; infrastructure habla con la base y otras tecnologias.'
+SOLIDA='Flecha llena: llama o envia datos. Flecha punteada: implementa una interfaz o protege.'
+
+v1.guia('Un unico programa genera las paginas y guarda los datos. Todo se despliega junto.',
+        'Thymeleaf arma el HTML en el servidor; htmx actualiza partes de la pagina sin recargarla. Flyway crea y actualiza las tablas.',
+        'Limite de esta etapa: la pantalla esta pegada al backend.')
+v2.guia('Tres capas: el front (Angular, archivos estaticos), la API (reglas de negocio) y la base de datos. Cada una se despliega por separado.',
+        'rewrite /api/*: el sitio reenvia esas llamadas a la API, y el navegador ve una sola direccion.',
+        'JWT: credencial firmada que viaja en cada llamada. ETag: evita pisar cambios ajenos. Idempotency-Key: reintentar no duplica el pedido.')
+v.guia('Monolito modular: un solo programa dividido en modulos (identity, catalog, basket, ordering) que se hablan solo por interfaces.',
+       'schema: carpeta de tablas dentro de la base, una por modulo. Cache (Redis): copia temporal del catalogo para no leer siempre la base.',
+       'El recuadro de escalado se probo en local; en Render corre una sola instancia.')
+v4.guia(K6, NGINX, 'Si una instancia deja de responder, nginx lo nota al fallar peticiones (no consulta la readiness).', LOCAL)
+a.guia(HEXA, SOLIDA, 'En esta etapa las paginas salen del mismo proceso que el resto.')
+b.guia(HEXA, SOLIDA, 'El navegador carga la SPA (Static Site) y esta llama a la API con un token JWT.')
+m.guia(HEXA, SOLIDA, 'Cada recuadro de modulo repite esas capas. Entre modulos se llama solo por port.in. Redis es opcional: si cae, se lee de la base.')
+d4.guia(K6+' En este detalle es el Cliente.', NGINX,
+        'Sin sesion (STATELESS): ninguna instancia recuerda al usuario, por eso cualquiera atiende. Hikari: conexiones a la base que reutiliza cada instancia.',
+        'Probes: avisan si la app esta lista (nginx no las consulta). Graceful: termina lo que esta haciendo antes de apagarse.', LOCAL)
 
 out=pathlib.Path(sys.argv[1])
 out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v1,v2,v,v4,a,b,m,d4]))+'</mxfile>',encoding='utf-8')

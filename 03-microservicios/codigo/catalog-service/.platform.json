@@ -1,0 +1,9 @@
+{
+  "artifactId": "catalog-service",
+  "groupId": "com.eshop",
+  "basePackage": "com.eshop.catalog",
+  "archetype": "com.nacionservicios.emv:microservice-hexagonal-archetype:2.7.2",
+  "bomVersion": "2.7.2",
+  "capabilities": "core,errors,observability,openapi,persistence,security,jwt,testing",
+  "imageName": "gallardofabian/catalog-service"
+}

@@ -19,3 +19,6 @@ El monolito escalado sigue siendo un solo despliegue: todos los módulos se publ
 - Llamada síncrona `basket` → `catalog`: el puerto de entrada se vuelve un puerto de salida con un adaptador HTTP (starter `httpclient`), con timeout y reintentos (`resilience`).
 - Una entrada única para el front (API gateway), unidad 8.
 - Base por servicio: el schema ya está separado.
+
+## Actualización (2026-12-11)
+El análisis se convirtió en una hoja de ruta por etapas y la etapa 1 está hecha: ver [RESUMEN-DECISIONES.md](RESUMEN-DECISIONES.md) y [docs/SDD-U4-E1.md](docs/SDD-U4-E1.md). Lo que arriba figura como "qué habrá que resolver" se reparte entre E2 (llamada basket→catalog), E3–E4 (checkout repartido) y E6 (gateway).

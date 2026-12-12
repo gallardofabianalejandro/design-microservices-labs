@@ -23,4 +23,6 @@
 <div class="card s"><span class="k">Cache Redis del catalogo</span><br>5 minutos; si Redis falla se lee de la base. Medido en Render: 3,8 s la primera lectura y 0,1 s desde la cache.</div>
 <div class="card s"><span class="k">Escalado horizontal</span><br>2 instancias tras nginx, probado en local con compose.</div></div>
 <h2>Que sigue</h2><div class="card">Llevar esta forma al ecosistema como opcion <code>spa-standalone</code> del archetype (SDD-012) para reutilizarla en el banco u otros clientes. Referencia: este lab.</div>
+
+<div style="margin-top:24px;padding:14px 18px;border:2px solid #d79b00;border-radius:12px;background:#ffe6cc;font:14px/1.6 system-ui,sans-serif;color:#0b2227"><b>Cómo leer este gráfico</b><br>Barra roja: un problema que apareció. Barra verde: la decisión que lo resolvió.<br>JWT: credencial firmada del usuario. ETag: detecta cambios ajenos. Idempotency-Key: reintentar no duplica. Cache: copia temporal para no leer siempre la base.<br>nginx es un balanceador: reparte las peticiones entre instancias. El escalado se probó solo en local.</div>
 </body></html>

@@ -10,11 +10,13 @@ Adaptación a Spring Boot 4.2 / Java 25 (ecosistema hexagonal) del curso de Mehm
 | 04 | Monolito modular | Hecha (en 01-monolito/codigo; análisis en 02-monolito-modular/ANALISIS-PREVIO.md) |
 | 05 | + caché | Hecha (Redis para el catálogo) |
 | Escalado | Escalado vertical y horizontal, balanceador | Hecha (en 01-monolito/codigo: nginx + k6) |
-| 06 | Microservicios | Pendiente (análisis en 03-microservicios/ANALISIS-PREVIO.md) |
+| 06 | Microservicios | En curso: etapa 1 hecha (catalog-service + borde nginx, solo local); ver [03-microservicios/RESUMEN-DECISIONES.md](03-microservicios/RESUMEN-DECISIONES.md) |
 | 07 | Llamadas síncronas | Pendiente |
 | 08 | API gateway | Pendiente |
 | 09 | Asíncrono con RabbitMQ | Pendiente |
 | 10 | Caché híbrida | Pendiente |
 | 11 | Outbox | Pendiente |
+
+**Al terminar las unidades:** [trabajo final](TRABAJO-FINAL.md).
 
 Las diapositivas del curso (`designv3+slides.pdf`) no se versionan.

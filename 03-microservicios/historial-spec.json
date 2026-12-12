@@ -1,0 +1,349 @@
+{
+ "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
+ "subtitle": "Etapa 1: catalog-service + borde nginx, solo local · 2026-12-11",
+ "output": "Historial-arquitectura-unidad-4",
+ "sections": [
+  {
+   "heading": "1. Resumen y hoja de ruta",
+   "paragraphs": [
+    "La unidad 4 parte el monolito modular de la unidad 1 con el patrón Strangler Fig: se saca una capacidad por vez detrás de una entrada única y se puede volver atrás. Cada etapa se prueba en local con Docker Compose; Render sigue con el monolito."
+   ],
+   "table": {
+    "headers": [
+     "Etapa",
+     "Contenido",
+     "Estado"
+    ],
+    "col_widths_mm": [
+     18,
+     120,
+     32
+    ],
+    "rows": [
+     [
+      "1",
+      "catalog-service con base propia + borde nginx (strangler, rollback)",
+      "Hecha"
+     ],
+     [
+      "2",
+      "basket llama a catalog por red (timeouts, reintentos en GET, circuit breaker, trazas); arreglo de httpclient y resilience en el ecosistema; baja del seed duplicado",
+      "Siguiente"
+     ],
+     [
+      "3",
+      "basket-service y checkout repartido (pedido primero, reintento idempotente); opción jwt-resource del archetype",
+      "Pendiente"
+     ],
+     [
+      "4",
+      "ordering-service",
+      "Pendiente"
+     ],
+     [
+      "5",
+      "identity-service + RS256/JWKS",
+      "Pendiente"
+     ],
+     [
+      "6",
+      "API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR",
+      "Pendiente"
+     ],
+     [
+      "7",
+      "BFF, aggregator, GraphQL, gRPC (cuando haya un cliente que lo pida)",
+      "Pendiente"
+     ]
+    ]
+   },
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-5-u4e1.png",
+    "width_mm": 175,
+    "caption": "Vista general de la etapa 1"
+   }
+  },
+  {
+   "heading": "2. Decisiones de la etapa 1: pros y contras",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Decisión",
+     "Pros",
+     "Contras / riesgo"
+    ],
+    "col_widths_mm": [
+     40,
+     65,
+     65
+    ],
+    "rows": [
+     [
+      "Borde nginx (ADR-U4-001)",
+      "Ya conocido; ruteo por ruta; volver atrás con una variable",
+      "Punto único de falla; sin filtros de negocio (llegan con el gateway en E6)"
+     ],
+     [
+      "Base propia + kernel copiado + seed duplicado (ADR-U4-002)",
+      "Datos aislados (probado); sin jar compartido que acople despliegues",
+      "Duplicación de clases y del seed hasta E2"
+     ],
+     [
+      "HS256 compartido, validación local (ADR-U4-003)",
+      "Sin llamar a identity en cada petición; 15 líneas",
+      "Quien conoce el secreto puede emitir tokens; salida: RS256/JWKS en E5"
+     ],
+     [
+      "Catalog primero",
+      "Solo lectura, sin dependencias, el de más tráfico",
+      "Basket todavía lee su propia copia hasta E2"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "3. Desafíos y cómo se resolvieron",
+   "table": {
+    "headers": [
+     "Desafío",
+     "Cómo se resolvió"
+    ],
+    "col_widths_mm": [
+     75,
+     95
+    ],
+    "rows": [
+     [
+      "El rol de base llamado catalog quedó primero en el search_path y Flyway guardó su historial en el schema catalog (falló el segundo arranque)",
+      "Rol catalog_svc y default-schema public"
+     ],
+     [
+      "La imagen del monolito no sirve la SPA (en Render es un Static Site)",
+      "El borde sirve el build del front del lab 1, sin tocar 01-monolito"
+     ],
+     [
+      "Un test de arquitectura apuntaba a una clase inexistente y se omitía sin avisar",
+      "Corregido en Taskfile del lab 1 (commit aparte)"
+     ],
+     [
+      "La primera medición con k6 mostró p95 de 274 ms",
+      "Era la JVM fría; tibio: 12,8 ms contra 10,1 ms del monolito"
+     ],
+     [
+      "El e2e de aislamiento podía pasar por contraseña errónea",
+      "Control positivo: el mismo usuario entra a su base y es rechazado en la del monolito"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "4. Verificación",
+   "paragraphs": [
+    "Servicio (mvn verify): 39 tests en verde y cobertura mínima de CLAUDE.md (dominio 90, application 80, infraestructura 60, api 70).",
+    "e2e del lab 1 sin copiarlos, contra el borde: 14 de 14. e2e de la etapa (strangler, 401, X-Request-Id, paridad de JSON, rollback, aislamiento de datos y de fallas): 9 de 9.",
+    "k6 (20 usuarios, 30 s): monolito mediana 4,4 ms y p95 10,1 ms; catalog-service mediana 4,5 ms y p95 12,8 ms; 0 errores. Es una prueba de no degradación, no de capacidad: el sleep fija el ritmo (~186 pet/s en ambos). La meta numérica real se mide en la etapa 2."
+   ]
+  },
+  {
+   "heading": "5. Detalle del servicio",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e1.png",
+    "width_mm": 175,
+    "caption": "Capas, seguridad y datos de catalog-service"
+   }
+  },
+  {
+   "heading": "6. Ref card: resumen de cada pieza",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Microservicio (catalog)",
+      "Despliegue y escala independientes de una capacidad",
+      "Si cae, esa pantalla falla; más piezas que operar",
+      "Solo si el equipo o la carga lo piden"
+     ],
+     [
+      "Strangler Fig + borde",
+      "Migrar sin big bang; volver atrás",
+      "Un solo borde es punto único de falla",
+      "Sí, para migrar con riesgo bajo"
+     ],
+     [
+      "Base por servicio",
+      "Aislar datos y cambios de esquema",
+      "Sin joins entre servicios; datos duplicados temporales",
+      "Sí: sin esto no hay independencia"
+     ],
+     [
+      "Validación local del token",
+      "Sin dependencia de identity por petición",
+      "Secreto compartido (HS256)",
+      "Sí, con RS256 al crecer"
+     ],
+     [
+      "Kernel copiado",
+      "Sin acoplar despliegues",
+      "Duplicación de clases chicas",
+      "Depende: copiar mientras sea chico"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "7. Fichas",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 1",
+     "Microservicio con base propia (catalog-service)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Se despliega, escala y falla solo; su base no la toca nadie más (probado con roles distintos)."
+     ],
+     [
+      "Lo que NO mejora",
+      "No acelera nada por sí mismo: suma un salto de red y más piezas. No arregla acoplamientos dentro del dominio."
+     ],
+     [
+      "Cuándo sí",
+      "Una capacidad con carga o ritmo de cambio distinto, o un equipo que la posee."
+     ],
+     [
+      "Cuándo no",
+      "Equipo chico sin esos dolores; el monolito modular ya da límites claros."
+     ],
+     [
+      "¿Imprescindible?",
+      "No. Es una decisión de costo/beneficio, no un destino."
+     ],
+     [
+      "Prerrequisitos",
+      "Monolito modular con límites reales, contrato escrito, automatización de despliegue y observabilidad."
+     ],
+     [
+      "Costo",
+      "Más procesos, bases, imágenes y red; pruebas entre servicios."
+     ],
+     [
+      "En el lab",
+      "catalog-service (39 tests) + compose + e2e; ver SDD-U4-E1."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 2",
+     "Strangler Fig con borde nginx"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Migra una ruta por vez y vuelve atrás cambiando una variable."
+     ],
+     [
+      "Lo que NO mejora",
+      "No hace resiliente al borde (único); no valida identidad."
+     ],
+     [
+      "Cuándo sí",
+      "Hay un monolito en producción que no se puede reescribir de golpe."
+     ],
+     [
+      "Cuándo no",
+      "Sistema nuevo desde cero o muy chico."
+     ],
+     [
+      "¿Imprescindible?",
+      "No, pero es la forma de menor riesgo de migrar."
+     ],
+     [
+      "Prerrequisitos",
+      "Una entrada única por la que pase todo el tráfico; contrato estable de la ruta."
+     ],
+     [
+      "Costo",
+      "Una pieza más en el camino de cada petición; mantener los dos destinos hasta retirar el viejo."
+     ],
+     [
+      "En el lab",
+      "Ruteo por ruta, X-Upstream, rollback y paridad de JSON probados."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 3",
+     "Validación local del token (resource server, HS256)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Cada servicio se protege solo; no depende de identity por petición."
+     ],
+     [
+      "Lo que NO mejora",
+      "El secreto compartido permite emitir tokens a quien lo conozca: más servicios, más riesgo."
+     ],
+     [
+      "Cuándo sí",
+      "Pocos servicios y un solo emisor, en local o entorno controlado."
+     ],
+     [
+      "Cuándo no",
+      "Varios equipos o servicios externos: usar clave pública (RS256/JWKS)."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí validar en cada servicio; el algoritmo puede cambiar."
+     ],
+     [
+      "Prerrequisitos",
+      "Secreto fuera del repo; emisor y vencimiento verificados; refresh que no sirva como access."
+     ],
+     [
+      "Costo",
+      "Rotar el secreto implica reiniciar todos los servicios."
+     ],
+     [
+      "En el lab",
+      "Probado: sin token, vencido, otro secreto y otro emisor dan 401."
+     ]
+    ]
+   }
+  }
+ ]
+}

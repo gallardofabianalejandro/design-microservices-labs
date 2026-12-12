@@ -1,0 +1,23 @@
+name: u4-microservicios
+# Solo corre cuando cambia la unidad 4 (los workflows dentro de cada codigo/ no los ejecuta GitHub).
+on:
+  push:
+    paths: ['03-microservicios/**', '.github/workflows/u4-microservicios.yml']
+  pull_request:
+    paths: ['03-microservicios/**', '.github/workflows/u4-microservicios.yml']
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 03-microservicios/codigo/catalog-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25', cache: maven }
+      # El ecosistema se resuelve desde GitHub Packages (ver docs del ecosistema); el token solo lee paquetes.
+      - name: Tests y cobertura
+        env:
+          GH_PACKAGES_USER: ${{ github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mvn -B -ntp verify

@@ -1,0 +1,78 @@
+package com.eshop.catalog.api;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.eshop.catalog.api.rest.ApiExceptionHandler;
+import com.eshop.catalog.api.rest.ProblemFactory;
+import com.eshop.catalog.api.rest.ProductController;
+import com.eshop.catalog.domain.model.Paged;
+import com.eshop.catalog.domain.model.Product;
+import com.eshop.catalog.domain.port.in.ListProductsUseCase;
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(ProductController.class)
+@AutoConfigureMockMvc(addFilters = false)
+@Import({ApiExceptionHandler.class, ProblemFactory.class})
+class ProductControllerTest {
+
+    private final MockMvc mvc;
+
+    @MockitoBean
+    private ListProductsUseCase listProducts;
+
+    @Autowired
+    ProductControllerTest(MockMvc mvc) {
+        this.mvc = mvc;
+    }
+
+    @Test
+    void list_whenProductsExist_thenReturnsPageWithMoneyAsString() throws Exception {
+        var lantern = new Product(8L, "Camping Lantern", "Para el campamento", new BigDecimal("19.99"), "product8.png");
+        when(listProducts.listProducts(0, 20)).thenReturn(new Paged<>(List.of(lantern), 0, 20, 1));
+
+        mvc.perform(get("/api/v1/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(8))
+                .andExpect(jsonPath("$.content[0].price").value("19.99"))
+                .andExpect(jsonPath("$.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.content[0].imageUrl").value("product8.png"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void list_whenOk_thenAllowsPrivateCachingForOneMinute() throws Exception {
+        when(listProducts.listProducts(0, 20)).thenReturn(new Paged<>(List.of(), 0, 20, 0));
+
+        mvc.perform(get("/api/v1/products"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=60, private"));
+    }
+
+    @Test
+    void list_whenSizeAboveLimit_thenReturnsProblemWithFieldError() throws Exception {
+        mvc.perform(get("/api/v1/products").param("size", "101"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.size").exists());
+    }
+
+    @Test
+    void list_whenPageIsNegative_thenReturnsProblem() throws Exception {
+        mvc.perform(get("/api/v1/products").param("page", "-1"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+}
