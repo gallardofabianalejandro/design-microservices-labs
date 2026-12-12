@@ -1,6 +1,6 @@
 {
   "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
-  "subtitle": "Etapas 1 y 2: catalog-service, borde nginx y llamada del carrito al catálogo, solo local · 2026-12-11",
+  "subtitle": "Etapas 1 a 3: catalog-service, borde nginx, llamada del carrito al catálogo y carrito como servicio, solo local · 2026-12-12",
   "output": "Historial-arquitectura-unidad-4",
   "sections": [
     {
@@ -521,6 +521,139 @@
           [
             "En el lab",
             "Verificado en Tempo con un traceId fijo enviado al borde."
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Etapa 3: el carrito pasa a basket-service y el checkout se reparte",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: el carrito es un servicio con su propia base (basket, rol basket_svc). El monolito de la carpeta 03 queda con usuarios y pedidos y lee el carrito por HTTP al confirmar la compra. Qué no cambió: Render y el monolito del lab 1.",
+        "Decisión central: ya no hay una transacción que cubra pedido y carrito. Se lee el carrito, se crea el pedido (con la clave de idempotencia) en una transacción local y recién después se vacía el carrito con If-Match. Si basket cae antes: 503 sin crear nada. Si falla solo el vaciado: el pedido queda y reintentar con la misma clave lo completa. Detalle en SDD-U4-E3 y ADR-U4-006/007.",
+        "Ventana de inconsistencia documentada: entre crear el pedido y vaciar el carrito ambos existen; se cierra reintentando. Un broker (unidad 11) la cerraría solo."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 3",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-7-u4e3.png",
+        "width_mm": 175,
+        "caption": "Tres servicios, tres bases; el checkout lee y vacía el carrito por red"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 3",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e3.png",
+        "width_mm": 175,
+        "caption": "Orden de los pasos del checkout y ventana de inconsistencia"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 3",
+      "paragraphs": [
+        "basket-service: 68 tests (dominio, caso de uso, controller, JPA con Testcontainers, JWT real, adaptador de catálogo contra HTTP real, contrato OpenAPI). Monolito de 03: 92 tests, con el checkout probado en todos sus caminos de falla y un adaptador del carrito contra un servidor HTTP real.",
+        "e2e: 13 de 14 (el restante, la traza distribuida, se omite sin Grafana): checkout idempotente por el borde; basket caído = 503 rápido, sin pedido, y el reintento con la misma clave funciona al volver; con basket caído siguen login y pedidos. Playwright del lab 1: 14 de 14 por el borde.",
+        "k6 (carrito, 20 usuarios, 30 s): p95 del PUT 151 ms, 0 % de errores, unas 215 peticiones por segundo. No es una prueba de capacidad."
+      ]
+    },
+    {
+      "heading": "Ref card de la etapa 3",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Pieza",
+          "Qué resuelve",
+          "Qué todavía no",
+          "Imprescindible"
+        ],
+        "col_widths_mm": [
+          34,
+          50,
+          52,
+          34
+        ],
+        "rows": [
+          [
+            "Servicio con base propia (basket)",
+            "Despliegue y escala del carrito por separado",
+            "Ya no hay transacción común con los pedidos",
+            "Cuando el carrito cambia o escala distinto"
+          ],
+          [
+            "Checkout: leer, pedido, vaciar",
+            "No se pierde el carrito si algo falla",
+            "Ventana entre pedido y vaciado",
+            "Sí, el orden importa"
+          ],
+          [
+            "Idempotency-Key en el reintento",
+            "Reintentar nunca duplica el pedido",
+            "El cliente tiene que reintentar",
+            "Sí, en pagos y pedidos"
+          ],
+          [
+            "If-Match al vaciar",
+            "No borra un carrito que cambió",
+            "Un 412 deja el carrito como está",
+            "Sí, con escrituras concurrentes"
+          ],
+          [
+            "Tipos propios en ordering",
+            "Sin acoplar el código entre servicios",
+            "Más mapeos",
+            "Sí, para no distribuir el monolito"
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Fichas de la etapa 3",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Ficha 6",
+          "Checkout repartido con clave idempotente"
+        ],
+        "col_widths_mm": [
+          34,
+          136
+        ],
+        "rows": [
+          [
+            "Beneficios",
+            "Con basket caído el checkout falla rápido sin efectos; con la misma clave se completa al volver (probado en e2e)."
+          ],
+          [
+            "Lo que NO mejora",
+            "No es una transacción: hay una ventana en la que el pedido existe y el carrito aún tiene los ítems."
+          ],
+          [
+            "Cuándo sí",
+            "Dos servicios con bases distintas que deben quedar coherentes sin broker."
+          ],
+          [
+            "Cuándo no",
+            "Si hay broker y eventos: ahí el vaciado es un consumidor."
+          ],
+          [
+            "¿Imprescindible?",
+            "El orden y la clave sí; el reintento automático no (lo hace el cliente)."
+          ],
+          [
+            "Prerrequisitos",
+            "Clave de idempotencia determinística, lectura sin efectos, operación de vaciado condicionada por versión."
+          ],
+          [
+            "Costo",
+            "Más casos de prueba (fallas en cada paso) y un contrato nuevo (DELETE con If-Match)."
+          ],
+          [
+            "En el lab",
+            "CheckoutUseCaseImpl + 12 pruebas unitarias + 4 e2e."
           ]
         ]
       }

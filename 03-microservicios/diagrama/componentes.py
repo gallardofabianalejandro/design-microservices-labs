@@ -111,5 +111,40 @@ d6.guia('El caso de uso depende de un puerto del dominio (ProductCatalog), no de
         'Circuit breaker: tras fallas seguidas se abre y las siguientes llamadas fallan al instante en vez de esperar; despues de 10 s deja pasar 2 de prueba. Reintentar solo es seguro porque es una lectura (GET).',
         'Flecha llena: llama. Flecha punteada: implementa o mide. Probado solo en local.')
 
+v7=Page('Vista general 7 - microservicios E3'); v7.title('eShop - arquitectura general (unidad 4, etapa 3: el carrito es basket-service y el checkout lo lee por red, solo local)')
+nav7=v7.card('googlechrome','#4285F4','Navegador','usuario final',40,330,230,80)
+v7.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,60,1430,760,'group',True)
+edge7=v7.card('nginx','#009639','Borde nginx :8090','/api/v1/products -> catalog-service\n/api/v1/cart -> basket-service\n/api/ -> monolito  ·  / -> SPA',340,310,340,120)
+cat7=v7.card('springboot','#6DB33F','catalog-service','GET /api/v1/products y /{id}',900,100,340,100)
+bas7=v7.card('springboot','#6DB33F','basket-service (NUEVO)','carrito con version y ETag\nDELETE /api/v1/cart con If-Match',900,330,340,110,border='#2e7d32')
+mon7=v7.card('springboot','#6DB33F','eshop-monolith (copia E3)','identity · ordering\ncheckout lee y vacia el carrito',900,600,340,110,border='#2e7d32')
+dbc7=v7.box('<b>base catalog</b>\nrol catalog_svc',1400,100,280,90,'db',shape='db')
+dbb7=v7.box('<b>base basket</b>\nrol basket_svc',1400,335,280,90,'db',shape='db')
+dbe7=v7.box('<b>base eshop</b>\nschemas identity | ordering\n(basket ya no existe aqui)',1400,605,300,100,'db',shape='db')
+v7.link(nav7,edge7,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v7.link(edge7,cat7,'listado',exit='exitX=1;exitY=0.2;entryX=0;entryY=0.5;'); v7.link(edge7,bas7,'carrito',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v7.link(edge7,mon7,'login, pedidos',exit='exitX=1;exitY=0.9;entryX=0;entryY=0.5;')
+v7.link(bas7,cat7,'GET /products/{id}',exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;')
+v7.link(mon7,bas7,'NUEVO checkout: GET cart y\nDELETE cart (If-Match)',exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;')
+v7.link(cat7,dbc7,'JDBC',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v7.link(bas7,dbb7,'JDBC',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v7.link(mon7,dbe7,'JDBC',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v7.guia('Etapa 3: el carrito salio del monolito y tiene su propia base. Cada servicio solo entra a su base (rol propio), asi que ya no hay una transaccion que cubra pedido y carrito a la vez.',
+        'El monolito (ahora solo usuarios y pedidos) lee el carrito por HTTP al confirmar la compra y lo vacia despues. Si basket-service cae, comprar responde 503 sin crear nada; el resto sigue.',
+        'Los tres servicios validan el mismo JWT por su cuenta y el token del usuario se reenvia en cada llamada interna.',
+        'Flecha llena: llamada. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d7=Page('Detalle E3'); d7.title('Checkout repartido (etapa 3 de la unidad 4): el orden de los pasos evita perder el carrito y duplicar pedidos')
+s0=d7.box('POST /api/v1/orders\nIdempotency-Key + Bearer token',40,60,300,70,'front')
+d7.box('Monolito: modulo ordering (hexagonal)',420,40,640,720,'group',True)
+p0=d7.box('<b>0. Reintento?</b>\nbusca un pedido con esa clave\nsi existe: lo devuelve (200) y reintenta vaciar\nsolo si el carrito es identico al pedido',450,90,580,90,'app')
+p1=d7.box('<b>1. Lee el carrito</b> (CartClient, GET con version)\nbasket caido: 503 BASKET_UNAVAILABLE\nsin clave tomada y sin pedido creado',450,230,580,90,'infra')
+p2=d7.box('<b>2. Una transaccion local</b>\ntoma la clave + guarda el pedido + completa la clave\ntodo o nada',450,380,580,90,'app')
+p3=d7.box('<b>3. Vacia el carrito</b> (DELETE con If-Match = version leida)\nsi falla: el pedido ya existe, se avisa y se responde 201;\nreintentar con la misma clave lo vuelve a intentar',450,530,580,100,'infra')
+bk=d7.box('<b>basket-service</b>\nGET /api/v1/cart (200 + ETag)\nDELETE /api/v1/cart: 204 · 412 si cambio · 428',1180,230,340,110,'api')
+bk2=d7.box('<b>Ventana de inconsistencia</b>\nentre 2 y 3 el pedido existe y el carrito\ntodavia tiene los items; se cierra con la\nmisma clave. Un broker (unidad 11) la cerraria sola',1180,500,340,120,'ext')
+d7.link(s0,p0,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.3;'); d7.link(p0,p1,'no existe',exit=down); d7.link(p1,p2,'carrito leido',exit=down); d7.link(p2,p3,'pedido creado',exit=down)
+d7.link(p1,bk,'GET',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d7.link(p3,bk,'DELETE',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.8;'); d7.link(p3,bk2,'',True,exit='exitX=1;exitY=0.8;entryX=0;entryY=0.5;')
+d7.guia('Primero se lee (sin efectos), despues se crea el pedido en una sola transaccion local y recien al final se vacia el carrito. Si se hiciera al reves, un fallo dejaria al usuario sin carrito y sin pedido.',
+        'La Idempotency-Key hace seguro reintentar: la misma clave devuelve el mismo pedido y nunca crea otro; vaciar usa If-Match, asi que no borra un carrito que el usuario ya modifico.',
+        'El GET se reintenta solo (es una lectura); el DELETE no, porque lo reintenta el cliente con la misma clave.',
+        'Flecha llena: llama. Flecha punteada: describe un riesgo. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7]))+'</mxfile>',encoding='utf-8')
