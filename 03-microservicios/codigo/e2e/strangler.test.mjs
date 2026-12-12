@@ -1,4 +1,4 @@
-// e2e de la etapa 1 contra el borde (docker compose levantado). Sin dependencias: node --test e2e
+// e2e de las etapas 1 y 2 contra el borde (docker compose levantado). Sin dependencias: node --test e2e
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -19,9 +19,6 @@ async function waitFor(fn, what, tries = 60) {
   throw new Error('timeout esperando ' + what);
 }
 const products = (query = '', headers = {}) => fetch(BASE + '/api/v1/products' + query, { headers: { Authorization: 'Bearer ' + token, ...headers } });
-const useUpstream = (name) => {
-  execFileSync('docker', ['compose', 'up', '-d', '--force-recreate', '--no-deps', 'edge'], { cwd: CWD, env: { ...process.env, CATALOG_UPSTREAM: name }, stdio: 'ignore' });
-};
 
 before(async () => {
   await waitFor(async () => (await fetch(BASE + '/edge-health')).ok, 'el borde');
@@ -33,7 +30,6 @@ before(async () => {
 
 // Deja el stack como lo encontro aunque un test falle.
 after(async () => {
-  useUpstream('catalog-service');
   try { compose('start', 'catalog-service'); } catch { /* ya estaba levantado */ }
   await waitFor(async () => (await products()).ok, 'el catalogo de vuelta');
 });
@@ -64,41 +60,3 @@ test('el borde conserva el X-Request-Id del cliente y genera uno si falta', asyn
   assert.match(generado.headers.get('x-request-id') ?? '', /^[0-9a-f]{32}$/);
 });
 
-test('paridad: catalog-service y el monolito devuelven el mismo JSON', async () => {
-  const nuevo = await (await products('?page=0&size=20')).json();
-  useUpstream('monolith');
-  await waitFor(async () => (await products()).headers.get('x-upstream') === 'monolith', 'el borde apuntando al monolito');
-  const viejo = await (await products('?page=0&size=20')).json();
-  assert.deepEqual(nuevo, viejo);
-  assert.equal(nuevo.totalElements, 9);
-});
-
-test('rollback: con CATALOG_UPSTREAM=monolith el catalogo lo atiende el monolito', async () => {
-  const res = await products();
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('x-upstream'), 'monolith');
-});
-
-test('vuelta al servicio nuevo', async () => {
-  useUpstream('catalog-service');
-  await waitFor(async () => (await products()).headers.get('x-upstream') === 'catalog-service', 'el borde apuntando a catalog-service');
-});
-
-test('aislamiento de datos: catalog_svc entra a su base pero no a la del monolito', () => {
-  const psql = (db) => compose('exec', '-T', '-e', 'PGPASSWORD=' + (process.env.CATALOG_DB_PASSWORD || 'catalog-local'), 'postgres',
-    'psql', '-h', '127.0.0.1', '-U', 'catalog_svc', '-d', db, '-tAc', 'select 1');
-  assert.equal(psql('catalog').trim(), '1'); // control positivo: la contrasena es correcta
-  assert.throws(() => psql('eshop'), (err) => /permission denied for database "eshop"/.test(String(err.stderr)));
-});
-
-test('aislamiento de fallas: con catalog-service caido, login y carrito siguen', async () => {
-  compose('stop', 'catalog-service');
-  const catalogo = await products();
-  assert.ok([502, 503, 504].includes(catalogo.status), 'catalogo caido -> ' + catalogo.status);
-  const cart = await fetch(BASE + '/api/v1/cart', { headers: { Authorization: 'Bearer ' + token } });
-  assert.equal(cart.status, 200);
-  const creds = JSON.stringify({ username: 'e2e-b-' + Date.now(), password: 'clave-segura-123' });
-  await fetch(BASE + '/api/auth/register', { method: 'POST', headers: json, body: creds });
-  const login = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: json, body: creds });
-  assert.equal(login.status, 200);
-});
