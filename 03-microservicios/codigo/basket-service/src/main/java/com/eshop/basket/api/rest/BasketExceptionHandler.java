@@ -1,12 +1,12 @@
 package com.eshop.basket.api.rest;
+import com.nacionservicios.emv.errorhandling.web.ProblemFactory;
+import com.nacionservicios.emv.errorhandling.web.ApiV1;
 
 import com.eshop.basket.domain.exception.CartConcurrentModificationException;
 import com.eshop.basket.domain.exception.CatalogUnavailableException;
 import com.eshop.basket.domain.exception.ProductNotFoundException;
 import com.eshop.basket.domain.exception.CartItemNotFoundException;
 import com.eshop.basket.domain.exception.CartVersionMismatchException;
-import com.eshop.basket.api.rest.ApiV1;
-import com.eshop.basket.api.rest.ProblemFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;

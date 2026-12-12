@@ -1,4 +1,7 @@
 package com.eshop.monolith.api;
+import com.nacionservicios.emv.errorhandling.autoconfigure.ErrorHandlingAutoConfiguration;
+import com.nacionservicios.emv.errorhandling.web.ApiV1ExceptionHandler;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -15,7 +18,6 @@ import com.eshop.monolith.identity.domain.model.AuthTokens;
 import com.eshop.monolith.identity.domain.port.in.LoginUseCase;
 import com.eshop.monolith.identity.domain.port.in.RefreshTokenUseCase;
 import com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig;
-import com.eshop.monolith.shared.api.rest.ProblemFactory;
 import com.nacionservicios.emv.jwt.autoconfigure.JwtAutoConfiguration;
 import com.nacionservicios.emv.jwt.token.JwtTokenService;
 import jakarta.servlet.http.Cookie;
@@ -23,7 +25,6 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -36,8 +37,8 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.infra.jwt.secret=test-only-secret-test-only-secret-0123456789",
     "app.auth.secure-cookie=true"
 })
-@Import({JwtSecurityConfig.class, ProblemFactory.class})
-@ImportAutoConfiguration(JwtAutoConfiguration.class)
+@Import({JwtSecurityConfig.class})
+@ImportAutoConfiguration({JwtAutoConfiguration.class, ErrorHandlingAutoConfiguration.class})
 class AuthApiTest {
 
     @Autowired

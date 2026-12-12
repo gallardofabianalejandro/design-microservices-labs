@@ -43,7 +43,7 @@ jobs:
         if: steps.secret.outputs.ok == 'true'
         working-directory: 03-microservicios/codigo/ordering-service
         run: mvn -B -ntp verify
-      - name: Tests y cobertura del monolito (usa el ecosistema 2.8.0)
+      - name: Tests y cobertura del monolito (ecosistema 2.10.0)
         if: steps.secret.outputs.ok == 'true'
         working-directory: 03-microservicios/codigo/monolith
         run: mvn -B -ntp verify
