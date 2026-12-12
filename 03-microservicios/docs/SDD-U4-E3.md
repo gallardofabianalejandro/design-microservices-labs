@@ -9,7 +9,9 @@ Tras la etapa 2 el carrito seguía dentro del monolito y el checkout lo leía en
 - Servicio nuevo `basket-service` (base `basket`, rol `basket_svc`): carrito con versión y ETag, consulta al catálogo por HTTP (etapa 2) y `DELETE /api/v1/cart` con `If-Match`.
 - Monolito (copia en `codigo/monolith`): sin módulo basket; ordering tiene sus propios tipos (`CartSnapshot`, `OrderLine`) y el puerto `CartClient` con adaptador HTTP.
 - Borde: `/api/v1/cart` va a basket-service.
-- Fuera de alcance: broker de eventos (unidad 11), identidad como servicio (E5), la opción `jwt-resource` del archetype (se hace en el ecosistema con este segundo servicio ya existente).
+- Fuera de alcance: broker de eventos (unidad 11), identidad como servicio (E5), la publicación del release del ecosistema con `jwt-resource`.
+
+**Ecosistema (cierre de la etapa):** la seguridad que catalog y basket tenían escrita a mano pasó al archetype como opción `jwt-resource` (PR #64, ADR-015 del ecosistema; 5 tests generados, caso nuevo en la matriz). Los dos servicios siguen con su copia hasta la próxima regeneración.
 
 ## 3. Diseño del checkout repartido
 | Paso | Qué hace | Si falla |
