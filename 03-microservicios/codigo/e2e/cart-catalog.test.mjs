@@ -29,9 +29,11 @@ const setQty = async (productId, quantity = 1) => {
 
 before(async () => {
   await waitFor(async () => (await fetch(BASE + '/edge-health')).ok, 'el borde');
+  try { compose('start', 'basket-service', 'catalog-service'); } catch { /* ya estaban */ }
   const creds = JSON.stringify({ username: 'e2e2-' + Date.now(), password: 'clave-segura-123' });
   await fetch(BASE + '/api/auth/register', { method: 'POST', headers: json, body: creds });
   token = (await (await fetch(BASE + '/api/auth/login', { method: 'POST', headers: json, body: creds })).json()).accessToken;
+  await waitFor(async () => (await cart()).status === 200, 'basket-service listo');
 });
 
 // Deja el catalogo levantado aunque un test falle.

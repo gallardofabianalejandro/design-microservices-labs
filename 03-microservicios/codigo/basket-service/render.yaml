@@ -1,0 +1,42 @@
+# Blueprint de Render para pruebas. Render inyecta PORT (application.yml ya lo toma).
+# La imagen se publica con `task push_image` (IMAGE_NAME configurable) y Render la descarga.
+services:
+  - type: web
+    name: basket-service
+    runtime: image
+    plan: free
+    image:
+      url: docker.io/gallardofabian/basket-service:latest
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      # Plan free: 512 MB y 0,1 CPU. Serial GC y pocos hilos del compilador para que la JVM entre y arranque.
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+      - key: DB_HOST
+        fromDatabase:
+          name: basket-service-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: basket-service-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: basket-service-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: basket-service-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: basket-service-db
+          property: password
+
+databases:
+  - name: basket-service-db
+    plan: free
+    databaseName: basket-service
+    user: basket-service

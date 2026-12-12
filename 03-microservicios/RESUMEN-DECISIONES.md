@@ -7,11 +7,17 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 |---|---|---|
 | **E1** | catalog-service con base propia + borde nginx (strangler, rollback) | **Hecha** (local, compose) |
 | **E2** | basket → catalog por @HttpExchange; timeouts, reintentos en GET, circuit breaker, trazas distribuidas; `httpclient` y `resilience` arreglados en el ecosistema; baja del seed duplicado | **Hecha** (local, compose) |
-| E3 | basket-service; checkout repartido (pedido primero, vaciar carrito después, reintento idempotente); opción `jwt-resource` del archetype | Pendiente |
+| **E3** | basket-service; checkout repartido (pedido primero, vaciar carrito después, reintento idempotente); opción `jwt-resource` del archetype | **Hecha** salvo la opción del archetype (local, compose) |
 | E4 | ordering-service | Pendiente |
 | E5 | identity-service + RS256/JWKS | Pendiente |
 | E6 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
 | E7 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
+
+## Etapa 3 en una mirada
+- **Qué cambió:** el carrito es basket-service (base propia); el checkout del monolito lo lee y lo vacía por HTTP. Con basket caído el checkout responde 503 `BASKET_UNAVAILABLE` sin crear nada; si falla solo el vaciado, el pedido queda y reintentar con la misma clave lo completa.
+- **Medido:** carrito por el borde, 20 VUs: p95 del PUT 151 ms, 0 % de errores. Playwright del lab 1: 14/14 por el borde.
+- **Decisiones:** [ADR-U4-006](docs/adr/ADR-U4-006-checkout-repartido-con-clave-idempotente.md), [ADR-U4-007](docs/adr/ADR-U4-007-basket-service-dueno-del-carrito.md); detalle en [SDD-U4-E3](docs/SDD-U4-E3.md).
+- **Pendiente de la etapa:** opción `jwt-resource` del archetype (ecosistema).
 
 ## Etapa 2 en una mirada
 - **Qué cambió:** agregar al carrito consulta a catalog-service por HTTP (timeouts 1 s/2 s, reintento solo en GET, circuit breaker); con el catálogo caído el alta responde 503 `CATALOG_UNAVAILABLE` con `Retry-After` y el resto de la API sigue. El monolito de `03` ya no tiene catálogo ni Redis.

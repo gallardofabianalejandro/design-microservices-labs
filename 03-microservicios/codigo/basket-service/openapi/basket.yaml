@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: basket-service API
+  version: 1.0.0
+  description: |
+    Carrito del eShop como servicio propio. Contrato escrito a mano. Errores RFC 9457 con errorCode estable, montos como string
+    decimal, usuario siempre desde el token. Cada respuesta lleva ETag con la version; las mutaciones exigen If-Match.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/cart:
+    get:
+      tags: [cart]
+      operationId: getCart
+      summary: Carrito del usuario (vacio con version 0 si no existe). Devuelve ETag con la version
+      responses:
+        '200':
+          description: Carrito
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+    delete:
+      tags: [cart]
+      operationId: clearCart
+      summary: Vacia el carrito si sigue en la version del If-Match (lo usa el checkout al terminar el pedido)
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '204': { description: Carrito vaciado }
+        '400': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /api/v1/cart/items/{productId}:
+    parameters:
+      - { $ref: '#/components/parameters/ProductId' }
+      - { $ref: '#/components/parameters/IfMatch' }
+    put:
+      tags: [cart]
+      operationId: setCartItemQuantity
+      summary: Deja el producto con esa cantidad (lo agrega si no estaba). Repetirlo da el mismo resultado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetQuantity' }
+      responses:
+        '200':
+          description: Carrito actualizado
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [cart]
+      operationId: removeCartItem
+      summary: Quita el producto del carrito (404 si no estaba)
+      responses:
+        '200':
+          description: Carrito actualizado
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag del carrito que leyo el cliente (la version entre comillas)
+      schema: { type: string }
+  headers:
+    ETag:
+      description: Version del carrito entre comillas
+      schema: { type: string }
+  responses:
+    Problem:
+      description: Error (RFC 9457; 503 CATALOG_UNAVAILABLE lleva Retry-After)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Problem:
+      type: object
+      required: [status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errorCode: { type: string }
+        timestamp: { type: string, format: date-time }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+    Line:
+      type: object
+      required: [productId, name, unitPrice, quantity, subtotal]
+      properties:
+        productId: { type: integer, format: int64 }
+        name: { type: string }
+        unitPrice: { type: string }
+        quantity: { type: integer }
+        subtotal: { type: string }
+    Cart:
+      type: object
+      required: [items, total, currency, version]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Line' } }
+        total: { type: string }
+        currency: { type: string }
+        version: { type: integer, format: int64 }
+    SetQuantity:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer, minimum: 1, maximum: 99 }

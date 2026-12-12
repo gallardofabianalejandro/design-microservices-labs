@@ -56,6 +56,6 @@ class ModuleSchemasTest {
                 .distinct()
                 .sorted()
                 .toList();
-        assertThat(modules).containsExactly("basket", "identity", "ordering");
+        assertThat(modules).containsExactly("identity", "ordering");
     }
 }

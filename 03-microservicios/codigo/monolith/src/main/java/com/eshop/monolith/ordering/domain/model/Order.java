@@ -1,7 +1,5 @@
 package com.eshop.monolith.ordering.domain.model;
 
-import com.eshop.monolith.basket.domain.model.CartItem;
-import com.eshop.monolith.basket.domain.model.ShoppingCart;
 import com.eshop.monolith.ordering.domain.exception.EmptyCartException;
 import com.eshop.monolith.shared.domain.model.Text;
 import java.math.BigDecimal;
@@ -14,7 +12,7 @@ import java.util.UUID;
 public record Order(
         UUID id,
         String userName,
-        List<CartItem> items,
+        List<OrderLine> items,
         BigDecimal totalPrice,
         ShippingAddress address,
         Instant createdAt,
@@ -30,14 +28,14 @@ public record Order(
         Objects.requireNonNull(status, "status es obligatorio");
     }
 
-    public static Order place(ShoppingCart cart, ShippingAddress address) {
+    public static Order place(String userName, CartSnapshot cart, ShippingAddress address) {
         if (cart.isEmpty()) {
-            throw new EmptyCartException(cart.userName());
+            throw new EmptyCartException(userName);
         }
         return new Order(
                 UUID.randomUUID(),
-                cart.userName(),
-                cart.items(),
+                userName,
+                cart.lines(),
                 cart.total(),
                 address,
                 Instant.now(),
