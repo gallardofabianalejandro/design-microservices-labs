@@ -3,12 +3,13 @@ package com.eshop.monolith.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.eshop.monolith.basket.domain.model.ShoppingCart;
-import com.eshop.monolith.basket.domain.model.CatalogProduct;
+import com.eshop.monolith.ordering.domain.model.CartSnapshot;
+import com.eshop.monolith.ordering.domain.model.OrderLine;
 import com.eshop.monolith.ordering.domain.exception.EmptyCartException;
 import com.eshop.monolith.ordering.domain.model.Order;
 import com.eshop.monolith.ordering.domain.model.ShippingAddress;
 import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ShippingAndOrderTest {
@@ -39,11 +40,13 @@ class ShippingAndOrderTest {
 
     @Test
     void place_whenCartHasItems_thenCopiesUserAndTotal() {
-        var cart = ShoppingCart.empty("swn")
-                .addProduct(new CatalogProduct(1L, "Camping Tent", new BigDecimal("99.99")))
-                .addProduct(new CatalogProduct(2L, "Camping Lantern", new BigDecimal("19.99")));
+        var cart = new CartSnapshot(
+                List.of(
+                        new OrderLine(1L, "Camping Tent", new BigDecimal("99.99"), "Blue", 1),
+                        new OrderLine(2L, "Camping Lantern", new BigDecimal("19.99"), "Blue", 1)),
+                1);
 
-        var order = Order.place(cart, ADDRESS);
+        var order = Order.place("swn", cart, ADDRESS);
 
         assertThat(order.id()).isNotNull();
         assertThat(order.userName()).isEqualTo("swn");
@@ -53,7 +56,7 @@ class ShippingAndOrderTest {
 
     @Test
     void place_whenCartIsEmpty_thenThrowsDomainException() {
-        assertThatThrownBy(() -> Order.place(ShoppingCart.empty("swn"), ADDRESS))
+        assertThatThrownBy(() -> Order.place("swn", new CartSnapshot(List.of(), 0), ADDRESS))
                 .isInstanceOf(EmptyCartException.class);
     }
 }

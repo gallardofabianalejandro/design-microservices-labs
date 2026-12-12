@@ -82,63 +82,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Problem' }
-  /api/v1/cart:
-    get:
-      tags: [cart]
-      operationId: getCart
-      summary: Carrito del usuario (vacio con version 0 si no existe). Devuelve ETag con la version
-      responses:
-        '200':
-          description: Carrito
-          headers:
-            ETag: { $ref: '#/components/headers/ETag' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Cart' }
-  /api/v1/cart/items/{productId}:
-    parameters:
-      - { $ref: '#/components/parameters/ProductId' }
-      - { $ref: '#/components/parameters/IfMatch' }
-    put:
-      tags: [cart]
-      operationId: setCartItemQuantity
-      summary: Deja el producto con esa cantidad (lo agrega si no estaba). Repetirlo da el mismo resultado
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/SetQuantity' }
-      responses:
-        '200':
-          description: Carrito actualizado
-          headers:
-            ETag: { $ref: '#/components/headers/ETag' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Cart' }
-        '400': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '412': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-        '428': { $ref: '#/components/responses/Problem' }
-    delete:
-      tags: [cart]
-      operationId: removeCartItem
-      summary: Quita el producto del carrito (404 si no estaba)
-      responses:
-        '200':
-          description: Carrito actualizado
-          headers:
-            ETag: { $ref: '#/components/headers/ETag' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Cart' }
-        '400': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '412': { $ref: '#/components/responses/Problem' }
-        '428': { $ref: '#/components/responses/Problem' }
   /api/v1/orders:
     post:
       tags: [orders]

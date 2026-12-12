@@ -1,5 +1,6 @@
 package com.eshop.monolith.ordering.api.rest;
 
+import com.eshop.monolith.ordering.domain.exception.CartUnavailableException;
 import com.eshop.monolith.ordering.domain.exception.EmptyCartException;
 import com.eshop.monolith.ordering.domain.exception.IdempotencyKeyInProgressException;
 import com.eshop.monolith.ordering.domain.exception.IdempotencyKeyReusedException;
@@ -29,6 +30,12 @@ public class OrderingExceptionHandler {
     @ExceptionHandler(OrderNotFoundException.class)
     ResponseEntity<ProblemDetail> orderNotFound(OrderNotFoundException e) {
         return problems.problem(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", e.getMessage());
+    }
+
+    @ExceptionHandler(CartUnavailableException.class)
+    ResponseEntity<ProblemDetail> cartUnavailable(CartUnavailableException e) {
+        return problems.withRetryAfter(problems.problem(HttpStatus.SERVICE_UNAVAILABLE, "BASKET_UNAVAILABLE",
+                "El carrito no esta disponible; no se pudo confirmar el pedido. Reintenta con la misma Idempotency-Key."));
     }
 
     @ExceptionHandler(EmptyCartException.class)

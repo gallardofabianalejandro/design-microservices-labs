@@ -1,6 +1,6 @@
 package com.eshop.monolith.ordering.infrastructure.persistence;
 
-import com.eshop.monolith.basket.domain.model.CartItem;
+import com.eshop.monolith.ordering.domain.model.OrderLine;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.math.BigDecimal;
@@ -26,7 +26,7 @@ public class OrderItemEmbeddable {
 
     protected OrderItemEmbeddable() {}
 
-    static OrderItemEmbeddable from(CartItem item) {
+    static OrderItemEmbeddable from(OrderLine item) {
         var embeddable = new OrderItemEmbeddable();
         embeddable.productId = item.productId();
         embeddable.productName = item.productName();
@@ -36,7 +36,7 @@ public class OrderItemEmbeddable {
         return embeddable;
     }
 
-    CartItem toDomain() {
-        return new CartItem(productId, productName, price, color, quantity);
+    OrderLine toDomain() {
+        return new OrderLine(productId, productName, price, color, quantity);
     }
 }
