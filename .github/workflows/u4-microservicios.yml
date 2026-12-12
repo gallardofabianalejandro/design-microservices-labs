@@ -1,7 +1,7 @@
 name: u4-microservicios
 # Solo corre cuando cambia la unidad 4 (los workflows dentro de cada codigo/ no los ejecuta GitHub).
 # Requiere el secreto GH_PACKAGES_TOKEN (PAT con read:packages): el GITHUB_TOKEN de este repo no puede leer los
-# paquetes del repo del ecosistema. Sin el secreto el job avisa y se salta los pasos de build en vez de fallar.
+# paquetes del repo del ecosistema (cargado el 2026-12-12; vence a los 90 dias). Sin el secreto el job avisa y se salta los pasos de build en vez de fallar.
 on:
   push:
     paths: ['03-microservicios/**', '.github/workflows/u4-microservicios.yml']
