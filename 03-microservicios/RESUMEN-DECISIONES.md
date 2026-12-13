@@ -9,6 +9,7 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 | **E2** | basket → catalog por @HttpExchange; timeouts, reintentos en GET, circuit breaker, trazas distribuidas; `httpclient` y `resilience` arreglados en el ecosistema; baja del seed duplicado | **Hecha** (local, compose) |
 | **E3** | basket-service; checkout repartido (pedido primero, vaciar carrito después, reintento idempotente); opción `jwt-resource` del archetype | **Hecha** (local, compose) |
 | **E4** | ordering-service (generado con el archetype `jwt-resource`); el monolito queda solo con identity | **Hecha** (local, compose) |
+| **E5** | identity firma RS256 y publica JWKS; los servicios validan con la clave pública | **Hecha** (local, compose) |
 | E5 | identity-service + RS256/JWKS | Pendiente |
 | E6 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
 | E7 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
@@ -45,7 +46,7 @@ Los cuatro servicios usan `ProblemFactory`, `@ApiV1` y `ApiV1ExceptionHandler` d
 | El catálogo se despliega y escala solo | Si catalog cae, la pantalla del catálogo falla (el resto sigue) |
 | Datos del catálogo aislados (rol sin acceso a la base del monolito) | El seed está duplicado hasta E2 |
 | Volver atrás sin tocar código | Un solo nginx es punto único de falla |
-| Cada servicio se protege solo | El secreto HS256 compartido permite emitir tokens a quien lo conozca (E5) |
+| Cada servicio se protege solo | ~~El secreto HS256 compartido~~ (resuelto en E5: RS256 + JWKS, ADR-U4-009) |
 
 ## Hallazgos para el ecosistema (se resuelven en E2/E3)
 - `httpclient` usa un `RestClient.builder()` estático: sin `traceparent`, sin timeouts, sin reenviar `Authorization`.
