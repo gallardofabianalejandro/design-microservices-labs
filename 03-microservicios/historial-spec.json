@@ -58,7 +58,7 @@
           [
             "7",
             "API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR",
-            "Pendiente"
+            "Hecha"
           ],
           [
             "8",
@@ -989,6 +989,38 @@
       "paragraphs": [
         "Tests: starter saga 19 (PostgreSQL real, reloj controlable, dos orquestadores en carrera, lease vencido), stock-service 57 (100 hilos contra stock 50 = exactamente 50 reservas), payment-service 51 (24 hilos, un solo cobro), ordering 57 (saga completa con base real, adaptadores HTTP y JWT de servicio). Cobertura exigida cumplida en todos.",
         "e2e en serie contra el compose: 20 pasan (pedido feliz, tarjeta rechazada con stock devuelto y carrito conservado, sin stock sin cobro, stock-service caído y recuperación) y Playwright 14/14; el pedido se confirma en unos 350 ms. La integración encontró un bug real del starter (escrituras sin confirmar con el pool en auto-commit apagado): se reprodujo en su test y se corrigió."
+      ]
+    },
+    {
+      "heading": "Etapa 7: API gateway",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: nginx dejó de conocer a cada servicio. Ahora sirve la SPA y reenvía /api y /.well-known a gateway-service (Spring Cloud Gateway WebMVC, Spring Cloud 2026.0.0 sobre Boot 4.2). Las reglas comunes viven ahí: el token se valida en el borde (los servicios lo siguen validando), el checkout tiene límite de 30 por minuto por usuario (429 con Retry-After) y cada servicio tiene su propio circuito y tiempo máximo (503 UPSTREAM_UNAVAILABLE solo en su ruta).",
+        "El gateway no tiene lógica de negocio ni junta respuestas: eso es del BFF (etapa 8). Una respuesta de error que un servicio da a propósito pasa tal cual y no abre el circuito; solo cuentan fallas de conexión y tiempos agotados. Para volver el catálogo al monolito alcanza CATALOG_UPSTREAM=monolith. Sin registro de servicios: los nombres los resuelve el DNS de Docker o Kubernetes. Detalle en SDD-U4-E7 y ADR-U4-012."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 7",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-12-u4e7.png",
+        "width_mm": 175,
+        "caption": "Todo el tráfico de la API pasa por el gateway; nginx solo sirve la SPA"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 7",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e7.png",
+        "width_mm": 175,
+        "caption": "Qué hace el gateway con cada petición y qué respuestas genera él mismo"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 7",
+      "paragraphs": [
+        "Tests: gateway-service 34 (rutas, 401, rutas públicas, límite por usuario, circuito y tiempo máximo, 5xx de negocio que pasa sin abrir el circuito, X-Request-Id sin duplicar). e2e en serie contra el compose: 27 pasan, 1 saltado; Playwright 14/14. El e2e encontró tres defectos que los tests del gateway no veían (el circuito contaba los 503 intencionales del carrito, las rutas públicas validaban un Bearer vencido y X-Request-Id salía duplicado); se corrigieron con test rojo primero. También se subió a 8 los intentos de la saga para aguantar un servicio caído más tiempo."
       ]
     },
     {

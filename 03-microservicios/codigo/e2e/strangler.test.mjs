@@ -41,16 +41,16 @@ test('strangler: el listado lo sirve catalog-service', async () => {
   assert.equal(res.headers.get('cache-control'), 'max-age=60, private');
 });
 
-test('el resto de la API sigue en el monolito', async () => {
+test('el resto de la API (identidad) la atiende el monolito por el gateway', async () => {
   const res = await fetch(BASE + '/api/auth/me', { headers: { Authorization: 'Bearer ' + token } });
-  assert.equal(res.headers.get('x-upstream'), 'monolith');
+  assert.equal(res.headers.get('x-upstream'), 'identity');
   assert.equal(res.status, 200);
 });
 
-test('sin token catalog-service responde 401 (no confia en el borde)', async () => {
+test('sin token el gateway responde 401 sin llegar al servicio', async () => {
   const res = await fetch(BASE + '/api/v1/products');
   assert.equal(res.status, 401);
-  assert.equal(res.headers.get('x-upstream'), 'catalog-service');
+  assert.equal(res.headers.get('x-upstream'), null);
 });
 
 test('el borde conserva el X-Request-Id del cliente y genera uno si falta', async () => {

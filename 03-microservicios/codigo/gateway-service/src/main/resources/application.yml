@@ -1,0 +1,149 @@
+spring:
+  application:
+    name: gateway-service
+  config:
+    import: "optional:file:.env.properties"
+  threads:
+    virtual:
+      enabled: true
+  docker:
+    compose:
+      enabled: false
+      lifecycle-management: start_only
+  http:
+    clients:
+      connect-timeout: ${UPSTREAM_CONNECT_TIMEOUT:2s}
+      read-timeout: ${UPSTREAM_TIMEOUT:5s}
+
+server:
+  port: ${PORT:8080}
+  compression:
+    # SERVER_COMPRESSION_ENABLED=false si hay LB/CDN delante que ya comprime
+    enabled: ${SERVER_COMPRESSION_ENABLED:true}
+    min-response-size: 1024
+    mime-types: application/json,application/problem+json,application/xml,text/html,text/plain,text/css,text/javascript
+  http2:
+    enabled: true
+  shutdown: graceful
+
+logging:
+  level:
+    root: INFO
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+  include-application-name: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  info:
+    git:
+      mode: simple
+  tracing:
+    export:
+      enabled: ${TRACING_ENABLED:${OBSERVABILITY_ENABLED:false}}
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OBSERVABILITY_ENABLED:false}
+        url: ${METRICS_EXPORT_URL:http://localhost:4318/v1/metrics}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${TRACES_EXPORT_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${LOGS_EXPORT_URL:http://localhost:4318/v1/logs}
+  logging:
+    export:
+      otlp:
+        enabled: ${OBSERVABILITY_ENABLED:false}
+
+app:
+  infra:
+    security:
+      mode: resource
+      resource:
+        jwks-uri: ${JWKS_URI:}
+        issuer: ${JWT_ISSUER:ecosystem}
+        audience: ${JWT_AUDIENCE:eshop-api}
+    core:
+      enabled: true
+    errors:
+      enabled: true
+      include-stack-trace: false
+  gateway:
+    catalog-url: ${CATALOG_URL:http://catalog-service:8080}
+    basket-url: ${BASKET_URL:http://basket-service:8080}
+    ordering-url: ${ORDERING_URL:http://ordering-service:8080}
+    identity-url: ${IDENTITY_URL:http://monolith:8080}
+    checkout-rate-limit:
+      capacity: ${CHECKOUT_RATE_LIMIT_CAPACITY:30}
+      period: ${CHECKOUT_RATE_LIMIT_PERIOD:1m}
+    resilience:
+      timeout: ${UPSTREAM_TIMEOUT:5s}
+      sliding-window-size: ${UPSTREAM_CB_WINDOW:10}
+      minimum-calls: ${UPSTREAM_CB_MIN_CALLS:5}
+      failure-rate-threshold: ${UPSTREAM_CB_FAILURE_RATE:50}
+      wait-in-open-state: ${UPSTREAM_CB_WAIT_OPEN:10s}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  main:
+    lazy-initialization: true
+  docker:
+    compose:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  infra:
+    security:
+      resource:
+        secret: local-dev-only-secret-not-for-production-0123456789
+        audience: ""
+    errors:
+      include-stack-trace: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: production
+
+management:
+  endpoint:
+    health:
+      show-details: when_authorized
+
+app:
+  infra:
+    errors:
+      include-stack-trace: false
