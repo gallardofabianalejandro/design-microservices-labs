@@ -13,3 +13,5 @@
 **Alternativas.** Vaciar primero y crear después (si falla el pedido se pierde el carrito del usuario: peor); transacción distribuida (2PC, no disponible ni deseable); evento `OrderPlaced` que vacía el carrito (correcto a largo plazo, requiere broker: unidad 11).
 
 **Consecuencias.** Existe una ventana en la que el pedido está creado y el carrito aún tiene los ítems; es visible y se cierra reintentando. El día que haya broker, el paso 3 pasa a ser un consumidor de eventos y la ventana desaparece sin cambiar el contrato.
+
+**Addendum 2026-12-13.** Con broker la ventana no "desaparece": pasa a consistencia eventual que se cierra sola (outbox + consumidor idempotente). Ver ADR-U4-010.
