@@ -248,5 +248,45 @@ d10.guia('El outbox evita el problema de escribir en la base y en el broker a la
         'El id del evento sale del pedido (siempre el mismo), asi que un reintento del checkout no genera un evento distinto.',
         'Flecha llena: orden de los pasos. Flecha punteada: camino de error. Probado solo en local.')
 
+v11=Page('Vista general 11 - microservicios E6b'); v11.title('eShop - arquitectura general (unidad 4, etapa 6b: el checkout es una saga con stock-service y payment-service, solo local)')
+nav11=v11.card('googlechrome','#4285F4','Navegador','usuario final',40,380,230,80)
+v11.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,40,1430,960,'group',True)
+edge11=v11.card('nginx','#009639','Borde nginx :8090','sin cambios de rutas',340,400,340,140)
+cat11=v11.card('springboot','#6DB33F','catalog-service','sin cambios',900,70,340,90)
+bas11=v11.card('springboot','#6DB33F','basket-service','vacia el carrito al confirmarse el pedido',900,230,340,100)
+ord11=v11.card('springboot','#6DB33F','ordering-service','pedido PENDING + saga\nreserva, cobra, confirma',900,430,340,110,border='#2e7d32')
+stk11=v11.card('springboot','#6DB33F','stock-service (nuevo)','reservas todo o nada\nBD propia',1380,330,320,100,border='#2e7d32')
+pay11=v11.card('springboot','#6DB33F','payment-service (nuevo)','cobro simulado idempotente\nBD propia',1380,560,320,100,border='#2e7d32')
+mon11=v11.card('springboot','#6DB33F','identity (eshop-monolith)','sin cambios',900,800,340,90)
+kaf11=v11.card('apachekafka','#231F20','Kafka (KRaft)','orders.placed.v1 al confirmar',900,640,340,100)
+v11.link(nav11,edge11,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v11.link(edge11,cat11,'',exit='exitX=1;exitY=0.1;entryX=0;entryY=0.5;'); v11.link(edge11,bas11,'',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.5;'); v11.link(edge11,ord11,'checkout',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v11.link(edge11,mon11,'login',exit='exitX=1;exitY=0.95;entryX=0;entryY=0.5;')
+v11.link(ord11,stk11,'reservar / liberar / confirmar',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.7;')
+v11.link(ord11,pay11,'cobrar / reembolsar / capturar',exit='exitX=1;exitY=0.7;entryX=0;entryY=0.3;')
+v11.link(ord11,kaf11,'OrderPlaced (outbox)',exit='exitX=0.5;exitY=1;entryX=0.5;entryY=0;')
+v11.link(kaf11,bas11,'consume',True,exit='exitX=0;exitY=0.5;entryX=0;entryY=0.8;')
+v11.guia('Etapa 6b: el pedido ya no se confirma al instante. Primero se reserva el stock y se cobra; si algo falla, se deshace lo hecho y el pedido queda rechazado con su motivo.',
+        'ordering coordina los pasos (saga). Las llamadas a stock y payment van con un token de servicio, no el del usuario; el carrito se vacia solo si el pedido sale.',
+        'Flecha llena: llamada del checkout. Flecha punteada: evento. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d11=Page('Detalle E6b'); d11.title('Pasos de la saga del checkout (etapa 6b): que se hace, y como se deshace si algo falla')
+d11.box('Camino feliz (ordering-service, un paso por vez, estado guardado en su base)',40,40,1240,330,'group',True)
+s1=d11.box('<b>1. Abrir pedido</b>\nnace PENDING',70,110,200,90,'app')
+s2=d11.box('<b>2. Reservar stock</b>\nstock-service',300,110,200,90,'app')
+s3=d11.box('<b>3. Cobrar</b>\npayment-service',530,110,200,90,'app')
+s4=d11.box('<b>4. Confirmar pedido</b>\nPUNTO DE NO RETORNO\n+ evento OrderPlaced',760,110,220,90,'infra')
+s5=d11.box('<b>5. Confirmar stock</b>\nya no vuelve',1010,110,120,90,'app')
+s6=d11.box('<b>6. Capturar cobro</b>',1150,110,110,90,'app')
+d11.link(s1,s2,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d11.link(s2,s3,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d11.link(s3,s4,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d11.link(s4,s5,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d11.link(s5,s6,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+d11.box('Si falla un paso antes del punto de no retorno (se deshace en orden inverso)',40,420,1240,300,'group',True)
+c3=d11.box('<b>Reembolsar</b>\nsi ya se cobro',530,500,200,90,'ext')
+c2=d11.box('<b>Liberar stock</b>\nsi ya se reservo',300,500,200,90,'ext')
+c1=d11.box('<b>Rechazar pedido</b>\nREJECTED + motivo',70,500,200,90,'ext')
+d11.link(c3,c2,'',exit='exitX=0;exitY=0.5;entryX=1;entryY=0.5;'); d11.link(c2,c1,'',exit='exitX=0;exitY=0.5;entryX=1;entryY=0.5;')
+d11.box('<b>Sin stock o tarjeta rechazada</b>: se deshace de inmediato.\n<b>Servicio caido</b>: se reintenta con espera creciente; si se agotan los intentos antes del punto de no retorno, tambien se deshace.\nDespues del punto de no retorno solo se reintenta: nunca se vuelve atras un pedido confirmado.',760,480,480,130,'infra')
+d11.guia('Cada paso se puede repetir sin efecto doble: la clave que se manda a stock y payment es siempre la misma para ese pedido y paso, asi un reintento no reserva ni cobra dos veces.',
+        'El punto de no retorno es el paso en que el pedido queda confirmado. Antes se deshace todo en orden inverso; despues solo se reintenta hasta terminar.',
+        'Flecha llena: avance. Flechas de abajo: como se deshace. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10,v11,d11]))+'</mxfile>',encoding='utf-8')

@@ -51,6 +51,11 @@
             "Hecha"
           ],
           [
+            "6b",
+            "Pagos y stock: stock-service y payment-service; el checkout es una saga (pedido PENDING → CONFIRMED/REJECTED)",
+            "Hecha"
+          ],
+          [
             "7",
             "API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR",
             "Pendiente"
@@ -950,6 +955,40 @@
         "Tests: ordering 45 y basket 75 (incluye Kafka real con Testcontainers), cobertura exigida cumplida. En el ecosistema: outbox 17, kafka 33, pubsub 40, testing 21; el archetype con outbox + kafka genera un proyecto que compila y pasa sus pruebas contra un Kafka real.",
         "e2e en serie contra el compose con Kafka: 19 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye el pedido con Kafka caído (el carrito se vacía al volver el broker) y con basket caído (503 sin crear pedido). Playwright del lab 1: 14 de 14 por el borde. CI verde en los PR del ecosistema (#72, #73, #74).",
         "Hallazgos en el camino: la revisión de diseño detectó que Pub/Sub ignoraba ce_id y procesaría un reenvío del outbox dos veces (corregido); el relay esperaba el timeout de cada mensaje con el broker caído (ahora corta el lote); y OutboxEvents no se creaba en una app real por el orden de autoconfiguración (2.15.1, detectado al adoptarlo en ordering)."
+      ]
+    },
+    {
+      "heading": "Etapa 6b: pagos y stock, el checkout como saga",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: el pedido ya no se confirma al instante. Nace PENDING y una saga dentro de ordering lo lleva a CONFIRMED o REJECTED: reserva stock (stock-service), cobra (payment-service), confirma el pedido y recién entonces confirma el stock y captura el cobro. Dos servicios nuevos con base propia, idempotentes y a prueba de carrera.",
+        "Fallas: sin stock o tarjeta rechazada deshacen lo hecho en orden inverso (reembolsar, liberar, rechazar con motivo); un servicio caído se reintenta con espera creciente. El paso que confirma el pedido es el punto de no retorno: antes se deshace, después solo se reintenta. El evento OrderPlaced sale al confirmar, así el carrito solo se vacía si el pedido salió.",
+        "Seguridad entre servicios: la saga corre en segundo plano, sin token de usuario; ordering firma un JWT de servicio (scope internal, 60 s) y stock y payment rechazan tokens de usuario. Ecosistema 2.16.0: starter saga-spring-boot-starter e idempotencia con resultado guardado. Detalle en SDD-U4-E6B y ADR-U4-011."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 6b",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-11-u4e6b.png",
+        "width_mm": 175,
+        "caption": "ordering coordina la saga con stock-service y payment-service; el evento sale al confirmar"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 6b",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e6b.png",
+        "width_mm": 175,
+        "caption": "Pasos de la saga, punto de no retorno y compensaciones"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 6b",
+      "paragraphs": [
+        "Tests: starter saga 19 (PostgreSQL real, reloj controlable, dos orquestadores en carrera, lease vencido), stock-service 57 (100 hilos contra stock 50 = exactamente 50 reservas), payment-service 51 (24 hilos, un solo cobro), ordering 57 (saga completa con base real, adaptadores HTTP y JWT de servicio). Cobertura exigida cumplida en todos.",
+        "e2e en serie contra el compose: 20 pasan (pedido feliz, tarjeta rechazada con stock devuelto y carrito conservado, sin stock sin cobro, stock-service caído y recuperación) y Playwright 14/14; el pedido se confirma en unos 350 ms. La integración encontró un bug real del starter (escrituras sin confirmar con el pool en auto-commit apagado): se reprodujo en su test y se corrigió."
       ]
     },
     {
