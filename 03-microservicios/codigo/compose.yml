@@ -56,7 +56,7 @@ services:
       DB_NAME: catalog
       DB_USERNAME: catalog_svc
       DB_PASSWORD: ${CATALOG_DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?}
+      JWKS_URI: http://monolith:8080/.well-known/jwks.json
     depends_on:
       postgres: {condition: service_healthy}
     healthcheck:
@@ -74,7 +74,7 @@ services:
       DB_NAME: basket
       DB_USERNAME: basket_svc
       DB_PASSWORD: ${BASKET_DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?}
+      JWKS_URI: http://monolith:8080/.well-known/jwks.json
       CATALOG_URL: http://catalog-service:8080
     depends_on:
       postgres: {condition: service_healthy}
@@ -93,7 +93,7 @@ services:
       DB_NAME: ordering
       DB_USERNAME: ordering_svc
       DB_PASSWORD: ${ORDERING_DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?}
+      JWKS_URI: http://monolith:8080/.well-known/jwks.json
       BASKET_URL: http://basket-service:8080
     depends_on:
       postgres: {condition: service_healthy}
