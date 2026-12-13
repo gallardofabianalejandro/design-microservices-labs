@@ -1,6 +1,5 @@
 package com.eshop.ordering;
 
-import com.eshop.ordering.domain.exception.CartChangedException;
 import com.eshop.ordering.domain.exception.CartUnavailableException;
 import com.eshop.ordering.domain.model.CartSnapshot;
 import com.eshop.ordering.domain.model.OrderLine;
@@ -51,15 +50,6 @@ public class FakeCartConfig {
             return carts.getOrDefault(user(), new CartSnapshot(List.of(), 0));
         }
 
-        @Override
-        public void clear(long version) {
-            failIfDown();
-            var now = carts.get(user());
-            if (now != null && now.version() != version) {
-                throw new CartChangedException("cambio");
-            }
-            carts.remove(user());
-        }
     }
 
     @Bean

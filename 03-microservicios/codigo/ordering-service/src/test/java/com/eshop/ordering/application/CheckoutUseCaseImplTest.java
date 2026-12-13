@@ -5,14 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.eshop.ordering.application.usecase.CheckoutUseCaseImpl;
-import com.eshop.ordering.domain.exception.CartChangedException;
 import com.eshop.ordering.domain.exception.CartUnavailableException;
 import com.eshop.ordering.domain.exception.EmptyCartException;
 import com.eshop.ordering.domain.exception.IdempotencyKeyInProgressException;
@@ -25,6 +23,7 @@ import com.eshop.ordering.domain.model.OrderLine;
 import com.eshop.ordering.domain.model.ShippingAddress;
 import com.eshop.ordering.domain.port.out.CartClient;
 import com.eshop.ordering.domain.port.out.IdempotencyGuard;
+import com.eshop.ordering.domain.port.out.OrderEvents;
 import com.eshop.ordering.domain.port.out.OrderRepository;
 import com.eshop.ordering.domain.model.Paged;
 import java.math.BigDecimal;
@@ -45,16 +44,17 @@ class CheckoutUseCaseImplTest {
 
     private final CartClient carts = mock(CartClient.class);
     private final OrderRepository orders = mock(OrderRepository.class);
+    private final OrderEvents events = mock(OrderEvents.class);
     private final IdempotencyGuard guard = mock(IdempotencyGuard.class);
     private final CheckoutUseCaseImpl checkoutUseCase =
-            new CheckoutUseCaseImpl(carts, orders, guard, TransactionOperations.withoutTransaction());
+            new CheckoutUseCaseImpl(carts, orders, events, guard, TransactionOperations.withoutTransaction());
 
     private static CartSnapshot cartWithLantern(long version) {
         return new CartSnapshot(List.of(LANTERN), version);
     }
 
     @Test
-    void checkout_whenFirstTimeWithItems_thenSavesOrderCompletesKeyAndClearsTheCartAtTheReadVersion() {
+    void checkout_whenFirstTimeWithItems_thenSavesOrderPublishesTheEventWithTheReadVersionAndCompletesTheKey() {
         when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
         when(carts.current()).thenReturn(cartWithLantern(4));
         when(guard.tryAcquire(SCOPED)).thenReturn(true);
@@ -65,7 +65,7 @@ class CheckoutUseCaseImplTest {
         assertThat(result.replayed()).isFalse();
         assertThat(result.order().items()).containsExactly(LANTERN);
         verify(guard).complete(SCOPED);
-        verify(carts).clear(4);
+        verify(events).orderPlaced(result.order(), 4);
     }
 
     @Test
@@ -76,7 +76,7 @@ class CheckoutUseCaseImplTest {
 
         assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(EmptyCartException.class);
         verify(orders, never()).save(any(), anyString(), anyString());
-        verify(carts, never()).clear(anyLong());
+        verify(events, never()).orderPlaced(any(), anyLong());
     }
 
     @Test
@@ -87,31 +87,6 @@ class CheckoutUseCaseImplTest {
         assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(CartUnavailableException.class);
         verify(guard, never()).tryAcquire(anyString());
         verify(orders, never()).save(any(), anyString(), anyString());
-    }
-
-    @Test
-    void checkout_whenClearingFailsAfterTheOrderIsSaved_thenTheOrderIsStillReturned() {
-        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
-        when(carts.current()).thenReturn(cartWithLantern(4));
-        when(guard.tryAcquire(SCOPED)).thenReturn(true);
-        when(orders.save(any(), anyString(), anyString())).thenAnswer(i -> i.getArgument(0));
-        doThrow(new CartUnavailableException("caido")).when(carts).clear(4);
-
-        var result = checkoutUseCase.checkout("swn", ADDRESS, KEY);
-
-        assertThat(result.replayed()).isFalse();
-        verify(guard).complete(SCOPED);
-    }
-
-    @Test
-    void checkout_whenTheCartChangedBeforeClearing_thenTheOrderIsStillReturned() {
-        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
-        when(carts.current()).thenReturn(cartWithLantern(4));
-        when(guard.tryAcquire(SCOPED)).thenReturn(true);
-        when(orders.save(any(), anyString(), anyString())).thenAnswer(i -> i.getArgument(0));
-        doThrow(new CartChangedException("cambio")).when(carts).clear(4);
-
-        assertThat(checkoutUseCase.checkout("swn", ADDRESS, KEY).replayed()).isFalse();
     }
 
     private static IdempotentOrder storedOrder(ShippingAddress address) {
@@ -132,41 +107,34 @@ class CheckoutUseCaseImplTest {
             captured[0] = i.getArgument(2);
             return i.getArgument(0);
         });
-        new CheckoutUseCaseImpl(carts2, repo, gate, TransactionOperations.withoutTransaction()).checkout("swn", address, KEY);
+        new CheckoutUseCaseImpl(carts2, repo, mock(OrderEvents.class), gate, TransactionOperations.withoutTransaction()).checkout("swn", address, KEY);
         return captured[0];
     }
 
     @Test
-    void checkout_whenKeyAlreadyUsedWithSameAddress_thenReplaysTheOrderAndRetriesClearingTheSameCart() {
+    void checkout_whenKeyAlreadyUsedWithSameAddress_thenReplaysTheOrderWithoutReadingTheCartOrPublishingAgain() {
         var stored = storedOrder(ADDRESS);
         when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(stored));
-        when(carts.current()).thenReturn(cartWithLantern(5));
 
         var result = checkoutUseCase.checkout("swn", ADDRESS, KEY);
 
         assertThat(result.replayed()).isTrue();
         assertThat(result.order()).isEqualTo(stored.order());
-        verify(carts).clear(5);
+        verify(carts, never()).current();
+        verify(events, never()).orderPlaced(any(), anyLong());
         verify(guard, never()).tryAcquire(anyString());
     }
 
     @Test
-    void checkout_whenReplayFindsADifferentCart_thenReplaysWithoutClearingIt() {
-        var storedOne = storedOrder(ADDRESS);
-        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(storedOne));
-        when(carts.current()).thenReturn(new CartSnapshot(List.of(new OrderLine(2L, "Hiking Poles", new BigDecimal("24.99"), "Blue", 1)), 6));
+    void checkout_whenPublishingTheEventFails_thenTheKeyIsNotCompletedAndTheErrorPropagates() {
+        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
+        when(carts.current()).thenReturn(cartWithLantern(4));
+        when(guard.tryAcquire(SCOPED)).thenReturn(true);
+        when(orders.save(any(), anyString(), anyString())).thenAnswer(i -> i.getArgument(0));
+        org.mockito.Mockito.doThrow(new IllegalStateException("outbox caido")).when(events).orderPlaced(any(), anyLong());
 
-        assertThat(checkoutUseCase.checkout("swn", ADDRESS, KEY).replayed()).isTrue();
-        verify(carts, never()).clear(anyLong());
-    }
-
-    @Test
-    void checkout_whenReplayAndCartServiceIsDown_thenStillReturnsTheOrder() {
-        var storedOne = storedOrder(ADDRESS);
-        when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(storedOne));
-        when(carts.current()).thenThrow(new CartUnavailableException("caido"));
-
-        assertThat(checkoutUseCase.checkout("swn", ADDRESS, KEY).replayed()).isTrue();
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(IllegalStateException.class);
+        verify(guard, never()).complete(anyString());
     }
 
     @Test

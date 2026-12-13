@@ -10,12 +10,17 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 | **E3** | basket-service; checkout repartido (pedido primero, vaciar carrito después, reintento idempotente); opción `jwt-resource` del archetype | **Hecha** (local, compose) |
 | **E4** | ordering-service (generado con el archetype `jwt-resource`); el monolito queda solo con identity | **Hecha** (local, compose) |
 | **E5** | identity firma RS256 y publica JWKS; los servicios validan con la clave pública | **Hecha** (local, compose) |
-| E5 | identity-service + RS256/JWKS | Pendiente |
-| E6 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
-| E7 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
+| **E6** | Eventos: ordering publica `OrderPlaced` por outbox transaccional a Kafka; basket lo consume (idempotente) y vacía el carrito. Reemplaza el DELETE por HTTP | **Hecha** (local, compose) |
+| E7 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
+| E8 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
 
 ## E3b: errores compartidos en el ecosistema
 Los cuatro servicios usan `ProblemFactory`, `@ApiV1` y `ApiV1ExceptionHandler` del starter de errores (ecosistema 2.10.0) y borraron sus copias. Medido: catalog 46, basket 68, ordering 54 y monolito 58 tests; e2e 13/0 fallos y Playwright 14/14. El monolito respondía 422 en validación (handler global del starter); el contrato decía 400 y se corrigió.
+
+## Etapa 6 en una mirada
+- **Qué cambia:** ordering guarda el pedido y el evento `OrderPlaced` en la misma transacción (tabla `outbox_events`); un relay lo publica a Kafka (`orders.placed.v1`, CloudEvents). basket lo consume, deduplica por `ce_id` y vacía el carrito solo si sigue en la versión pedida. Con el broker caído el pedido se crea igual y el carrito se vacía cuando vuelve.
+- **Medido:** ordering 45 tests y basket 75 (Kafka real con Testcontainers); e2e 19/0 fallos (incluye Kafka caído durante el checkout); Playwright 14/14.
+- **Ecosistema:** outbox-spring-boot-starter (2.14.0), sinks Kafka/RabbitMQ/Pub/Sub, `OutboxEvents` + `EventSpec`, `AbstractJsonKafkaListener`, `KafkaTestSupport` (2.15.1). Detalle en [SDD-U4-E6](docs/SDD-U4-E6.md) y [ADR-U4-010](docs/adr/ADR-U4-010-event-driven-broker-elegible-outbox-saga.md).
 
 ## Etapa 4 en una mirada
 - **Qué cambió:** los pedidos viven en ordering-service (base `ordering`); el borde manda `/api/v1/orders` ahí. El monolito de `03` es solo identity. ordering-service nació del archetype (`jwt-resource`) y se extrajo al starter de errores lo repetido en tres servicios (E3b).

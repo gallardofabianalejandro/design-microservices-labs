@@ -45,6 +45,10 @@ spring:
     validate-on-migrate: true
     # Los datos de ejemplo (db/seed) solo existen en el perfil local: no es un error que otro perfil no los vea.
     ignore-migration-patterns: "repeatable:missing"
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
 
 server:
   port: ${PORT:8080}
@@ -144,6 +148,9 @@ app:
       connect-timeout: 1s
       read-timeout: 2s
       relay-authorization: true
+    persistence:
+      idempotency:
+        enabled: true
     core:
       enabled: true
     errors:

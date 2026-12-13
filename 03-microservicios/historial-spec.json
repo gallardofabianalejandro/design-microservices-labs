@@ -1,6 +1,6 @@
 {
   "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
-  "subtitle": "Etapas 1 a 5: catalog, basket y ordering como servicios, borde nginx, identity firma con RS256 y los servicios validan con JWKS, solo local · 2026-12-13",
+  "subtitle": "Etapas 1 a 6: catalog, basket y ordering como servicios, borde nginx, RS256 + JWKS y eventos por outbox y Kafka, solo local · 2026-12-13",
   "output": "Historial-arquitectura-unidad-4",
   "sections": [
     {
@@ -27,31 +27,36 @@
           ],
           [
             "2",
-            "basket llama a catalog por red (timeouts, reintentos en GET, circuit breaker, trazas); arreglo de httpclient y resilience en el ecosistema; baja del seed duplicado",
-            "Siguiente"
+            "basket llama a catalog por red (timeouts, reintentos en GET, circuit breaker, trazas)",
+            "Hecha"
           ],
           [
             "3",
-            "basket-service y checkout repartido (pedido primero, reintento idempotente); opción jwt-resource del archetype",
-            "Pendiente"
+            "basket-service y checkout repartido (reintento idempotente); opción jwt-resource del archetype",
+            "Hecha"
           ],
           [
             "4",
-            "ordering-service",
-            "Pendiente"
+            "ordering-service; el monolito queda solo con identity",
+            "Hecha"
           ],
           [
             "5",
-            "identity-service + RS256/JWKS",
-            "Pendiente"
+            "identity firma RS256 y publica JWKS",
+            "Hecha"
           ],
           [
             "6",
+            "Eventos: OrderPlaced por outbox a Kafka; basket vacía el carrito",
+            "Hecha"
+          ],
+          [
+            "7",
             "API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR",
             "Pendiente"
           ],
           [
-            "7",
+            "8",
             "BFF, aggregator, GraphQL, gRPC (cuando haya un cliente que lo pida)",
             "Pendiente"
           ]
@@ -908,6 +913,133 @@
           [
             "En el lab",
             "identity firma, tres servicios validan con el starter 2.11.0; 18 pruebas e2e verdes."
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Etapa 6: ordering publica OrderPlaced y basket vacía el carrito",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: hasta la etapa 5 ordering llamaba por HTTP a basket para vaciar el carrito después de crear el pedido; con basket caído el pedido quedaba con el carrito lleno. Ahora ordering guarda el pedido y el evento OrderPlaced en la misma transacción (tabla outbox_events); un relay lo publica a Kafka (orders.placed.v1, CloudEvents) y basket lo consume: deduplica por ce_id y vacía el carrito solo si sigue en la versión que se pidió. Qué no cambió: Render, el monolito del lab 1 y el contrato HTTP.",
+        "Garantías: el evento sale si y solo si el pedido se confirmó (outbox transaccional); la entrega es al menos una vez, por eso el consumidor es idempotente; con Kafka caído el pedido se crea igual y el carrito se vacía cuando el broker vuelve; un JSON inválido va al dead-letter sin reintentos.",
+        "Ecosistema: starter outbox (2.14.0), sinks Kafka, RabbitMQ y Pub/Sub con el mismo contrato CloudEvents, y en 2.15.x OutboxEvents + EventSpec (publicador tipado), AbstractJsonKafkaListener, error handler por defecto y KafkaTestSupport, para que otros servicios y laboratorios no copien este código. Detalle en SDD-U4-E6 y ADR-U4-010 (ADR-017 del ecosistema)."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 6",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-10-u4e6.png",
+        "width_mm": 175,
+        "caption": "ordering publica por outbox a Kafka; basket consume y vacía el carrito"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 6",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e6.png",
+        "width_mm": 175,
+        "caption": "Outbox transaccional, relay y consumidor idempotente"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 6",
+      "paragraphs": [
+        "Tests: ordering 45 y basket 75 (incluye Kafka real con Testcontainers), cobertura exigida cumplida. En el ecosistema: outbox 17, kafka 33, pubsub 40, testing 21; el archetype con outbox + kafka genera un proyecto que compila y pasa sus pruebas contra un Kafka real.",
+        "e2e en serie contra el compose con Kafka: 19 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye el pedido con Kafka caído (el carrito se vacía al volver el broker) y con basket caído (503 sin crear pedido). Playwright del lab 1: 14 de 14 por el borde. CI verde en los PR del ecosistema (#72, #73, #74).",
+        "Hallazgos en el camino: la revisión de diseño detectó que Pub/Sub ignoraba ce_id y procesaría un reenvío del outbox dos veces (corregido); el relay esperaba el timeout de cada mensaje con el broker caído (ahora corta el lote); y OutboxEvents no se creaba en una app real por el orden de autoconfiguración (2.15.1, detectado al adoptarlo en ordering)."
+      ]
+    },
+    {
+      "heading": "Ref card de la etapa 6",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Pieza",
+          "Qué resuelve",
+          "Qué todavía no",
+          "Imprescindible"
+        ],
+        "col_widths_mm": [
+          34,
+          50,
+          52,
+          34
+        ],
+        "rows": [
+          [
+            "Outbox transaccional",
+            "Pedido y evento se guardan juntos: no hay evento sin pedido ni pedido sin evento",
+            "Latencia de ~0,5 s (poll) y una tabla más que mantener",
+            "Sí, si hay base y broker"
+          ],
+          [
+            "Consumidor idempotente (ce_id)",
+            "Una entrega repetida no repite el efecto",
+            "La clave dura 10 min en memoria; con varias réplicas hace falta el store JDBC",
+            "Sí con entrega al menos una vez"
+          ],
+          [
+            "Dead-letter y reintentos",
+            "Un mensaje malo no bloquea el resto",
+            "Hay que mirar el topic -dlq a mano",
+            "Sí en producción"
+          ],
+          [
+            "EventSpec + OutboxEvents",
+            "Declarar un evento en 3 líneas, mismo id ante reintentos",
+            "Solo JSON; otros formatos piden un PayloadSerializer",
+            "Recomendable"
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Fichas de la etapa 6",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Ficha 9",
+          "Outbox transaccional + consumidor idempotente"
+        ],
+        "col_widths_mm": [
+          34,
+          136
+        ],
+        "rows": [
+          [
+            "Beneficios",
+            "Desacopla ordering de basket: con uno caído el otro sigue; no se pierde ni se inventa ningún evento."
+          ],
+          [
+            "Lo que NO mejora",
+            "Los datos quedan consistentes al final (eventual), no al instante; no da orden global entre eventos de distintas claves."
+          ],
+          [
+            "Cuándo sí",
+            "Una operación que debe avisar a otro servicio sin una transacción distribuida."
+          ],
+          [
+            "Cuándo no",
+            "Si el otro servicio debe responder antes de contestar al usuario (ahí va HTTP con resiliencia)."
+          ],
+          [
+            "¿Imprescindible?",
+            "Sí cuando el aviso no puede perderse; si perderlo es aceptable, publicar directo alcanza."
+          ],
+          [
+            "Prerrequisitos",
+            "Base transaccional, un broker y consumidores que toleren duplicados."
+          ],
+          [
+            "Costo",
+            "Una tabla, un relay y un broker más para operar."
+          ],
+          [
+            "En el lab",
+            "ordering escribe en outbox_events, el relay publica a Kafka y basket consume con AbstractJsonKafkaListener."
           ]
         ]
       }
