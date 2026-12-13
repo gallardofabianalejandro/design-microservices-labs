@@ -37,6 +37,7 @@ services:
       DB_USERNAME: eshop
       DB_PASSWORD: ${ESHOP_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?}
+      SIGNING_KEY: "${SIGNING_KEY:?corre node tools/gen-signing-key.mjs}"
       APP_AUTH_REGISTRATION_ENABLED: "true"
       APP_AUTH_SECURE_COOKIE: "false"
     depends_on:

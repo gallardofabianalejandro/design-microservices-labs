@@ -1,6 +1,8 @@
 package com.eshop.catalog.infrastructure.config;
 
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -19,7 +21,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.JwtTypeValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -55,7 +61,9 @@ public class SecurityConfig {
     @Bean
     JwtDecoder jwtDecoder(JwtResourceProperties properties) {
         var decoder = properties.usesJwks() ? jwksDecoder(properties) : sharedSecretDecoder(properties);
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.issuer()));
+        decoder.setJwtValidator(properties.usesJwks()
+                ? new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(), new JwtIssuerValidator(properties.issuer()), new JwtTypeValidator("at+jwt"))
+                : JwtValidators.createDefaultWithIssuer(properties.issuer()));
         return decoder;
     }
 
@@ -64,6 +72,7 @@ public class SecurityConfig {
             var retriever = new DefaultResourceRetriever(2000, 2000);
             var source = JWKSourceBuilder.<SecurityContext>create(URI.create(String.valueOf(properties.jwksUri())).toURL(), retriever).build();
             var processor = new DefaultJWTProcessor<SecurityContext>();
+            processor.setJWSTypeVerifier(new DefaultJOSEObjectTypeVerifier<>(new JOSEObjectType("at+jwt")));
             processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, source));
             return new NimbusJwtDecoder(processor);
         } catch (MalformedURLException e) {

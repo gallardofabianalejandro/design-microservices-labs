@@ -91,7 +91,7 @@ class SecurityConfigTest {
 
     private static String rsaToken(RSAKey key, String issuer, Instant expiresAt) throws Exception {
         var claims = new JWTClaimsSet.Builder().subject("ana").issuer(issuer).expirationTime(Date.from(expiresAt)).build();
-        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).type(new com.nimbusds.jose.JOSEObjectType("at+jwt")).keyID(key.getKeyID()).build(), claims);
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();
     }
