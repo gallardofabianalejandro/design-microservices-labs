@@ -32,15 +32,15 @@ class PersistenceSurvivesRestartTest {
             };
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("swn", null));
 
-            try (var first = new SpringApplicationBuilder(Application.class, FakeCartConfig.class)
+            try (var first = new SpringApplicationBuilder(Application.class, FakeCartConfig.class, FakeServicesConfig.class)
                     .web(WebApplicationType.SERVLET)
                     .run(args)) {
                 first.getBean(FakeCartConfig.FakeCarts.class).put("swn", 8, 2);
                 first.getBean(CheckoutUseCase.class)
-                        .checkout("swn", new ShippingAddress("Ana", "Perez", "ana@example.com", "Calle 1"), KEY);
+                        .checkout("swn", new ShippingAddress("Ana", "Perez", "ana@example.com", "Calle 1"), "tok_visa", KEY);
             }
 
-            try (var second = new SpringApplicationBuilder(Application.class, FakeCartConfig.class)
+            try (var second = new SpringApplicationBuilder(Application.class, FakeCartConfig.class, FakeServicesConfig.class)
                     .web(WebApplicationType.SERVLET)
                     .run(args)) {
                 var orders = second.getBean(ListOrdersUseCase.class).listOrders("swn", 0, 10);

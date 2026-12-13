@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +32,7 @@ import org.springframework.web.client.RestClient;
 
 /** El servicio entero (base real + seguridad real) con el carrito simulado: el usuario sale del token y la idempotencia es de la base. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({TestcontainersConfig.class, FakeCartConfig.class})
+@Import({TestcontainersConfig.class, FakeCartConfig.class, FakeServicesConfig.class})
 @ActiveProfiles("test")
 class OrderingApiIntegrationTest {
 
@@ -115,8 +118,8 @@ class OrderingApiIntegrationTest {
 
         var first = checkout(user, key, ADDRESS);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(first.getBody()).contains("\"total\":\"39.98\"").contains("PLACED");
-        assertThat(orderPlacedEvents(user)).isEqualTo(1);
+        assertThat(first.getBody()).contains("\"total\":\"39.98\"").contains("PENDING");
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(orderPlacedEvents(user)).isEqualTo(1));
 
         var again = checkout(user, key, ADDRESS);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);

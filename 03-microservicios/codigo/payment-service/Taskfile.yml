@@ -1,0 +1,197 @@
+version: '3'
+
+vars:
+  MVN: '{{if eq OS "windows"}}mvn.cmd{{else}}mvn{{end}}'
+  IMAGE_NAME: '{{default "gallardofabian/payment-service" .IMAGE_NAME}}'
+  VERSION:
+    sh: '{{.MVN}} -B -q help:evaluate -Dexpression=project.version -DforceStdout'
+
+tasks:
+  default:
+    desc: Muestra la guia de tareas (usa `task test` para correr las pruebas)
+    silent: true
+    cmds:
+      - task: ayuda
+
+  ayuda:
+    desc: Guia rapida de las tareas, ordenadas por fase de trabajo
+    silent: true
+    cmds:
+      - 'echo ""'
+      - 'echo "FASES DEL TRABAJO - lo que mas vas a usar"'
+      - 'echo "  2. task dev            desarrollar: levanta la app (DESTINO=local para ver Grafana)"'
+      - 'echo "  3. task test           validar: formatea y corre todos los tests con cobertura"'
+      - 'echo "     task arch_check     solo capas y limites (sin IA); task arch_review suma el analisis del agente"'
+      - 'echo "  4. task ship           publicar: verifica y sube la imagen (pide confirmacion)"'
+      - 'echo "  6. task mantenimiento  revision periodica: dependencias y SBOM (en paralelo)"'
+      - 'echo "  7. task fin            cerrar el dia: baja contenedores, Docker Desktop y WSL (pide confirmacion)"'
+      - 'echo ""'
+      - 'echo "Las demas tareas siguen disponibles; lista completa con descripciones: task --list"'
+
+  up:
+    desc: Sube todo lo local en una sola orden (dependencias y la pila de Grafana)
+    cmds:
+      - docker compose --profile observability up -d --wait
+
+  down:
+    desc: Baja todo lo local en una sola orden (conserva los datos)
+    cmds:
+      - docker compose --profile observability stop
+
+  dev:
+    desc: "Desarrollar: levanta la app. DESTINO=local (Grafana local); sin DESTINO, sin telemetria"
+    vars:
+      DESTINO: '{{default "ninguno" .DESTINO}}'
+    cmds:
+      - task: '{{if eq .DESTINO "local"}}run_obs{{else}}run{{end}}'
+
+  mantenimiento:
+    desc: "Revision periodica: actualizaciones de dependencias y SBOM (en paralelo) y estado de las herramientas"
+    deps: [deps_updates, sbom]
+    cmds:
+      - task: doctor
+
+  fin:
+    desc: "Cerrar el dia: baja contenedores, apaga Docker Desktop y WSL (pide confirmacion)"
+    prompt: "Esto baja los contenedores, apaga Docker Desktop y ejecuta wsl --shutdown. Continuar?"
+    cmds:
+      - task: down
+      - cmd: docker desktop stop
+        ignore_error: true
+      - cmd: wsl --shutdown
+        platforms: [windows]
+        ignore_error: true
+      - 'echo "Listo: contenedores, Docker Desktop y WSL apagados"'
+
+  ship:
+    desc: "Publica una version: verifica (tests y cobertura) y sube la imagen. Despues, desplegar donde corresponda"
+    prompt: "Esto publica {{.IMAGE_NAME}}:{{.VERSION}} en el registro. Continuar?"
+    cmds:
+      - task: verify
+      - task: push_image
+      - 'echo "Imagen publicada. Siguiente - desplegar la nueva version"'
+
+  format:
+    desc: Formatea el código (Spotless / palantir-java-format)
+    cmds:
+      - "{{.MVN}} -B spotless:apply"
+
+  arch_check:
+    desc: "Verifica capas y limites entre modulos, sin IA (task verify tambien los corre)"
+    cmds:
+      - '{{.MVN}} -B -ntp test -Dtest="ArchitectureTest,ModularityTest,ModuleTablesTest,ModuleBoundariesTest,NullMarkedPackagesTest" -Dsurefire.failIfNoSpecifiedTests=false -Dskip.frontend=true'
+
+  arch_review:
+    desc: "Analisis de diseno con el agente arch-reviewer (requiere Claude Code y consume tokens)"
+    cmds:
+      - task: arch_check
+      - claude -p "Revisa la arquitectura de este proyecto" --agent arch-reviewer --tools "Read,Grep,Glob"
+
+  test:
+    desc: Formatea y corre todos los tests
+    deps: [format]
+    cmds:
+      - "{{.MVN}} -B clean verify"
+
+  verify:
+    desc: Verificación sin formatear (la usa CI)
+    cmds:
+      - "{{.MVN}} -B -ntp verify"
+
+  run:
+    desc: Levanta la app con perfil local (usa compose.yml via spring-boot-docker-compose)
+    cmds:
+      - "{{.MVN}} -B spring-boot:run -Dspring-boot.run.profiles=local"
+
+  run_tc:
+    desc: Levanta la app con Testcontainers (sin compose) vía TestApplication
+    cmds:
+      - "{{.MVN}} -B spring-boot:test-run -Dspring-boot.run.profiles=local"
+
+  obs_up:
+    desc: Levanta Grafana, Loki, Tempo y Prometheus (profile observability) en http://localhost:3000
+    cmds:
+      - docker compose --profile observability up -d --wait lgtm
+
+  obs_down:
+    desc: Baja la pila de observabilidad (no toca las demas dependencias)
+    cmds:
+      - docker compose --profile observability stop lgtm
+
+  run_obs:
+    desc: Levanta la pila de observabilidad y la app con la telemetria activada
+    env:
+      OBSERVABILITY_ENABLED: "true"
+    cmds:
+      - task: obs_up
+      - "{{.MVN}} -B spring-boot:run -Dspring-boot.run.profiles=local"
+
+  build_image:
+    desc: Construye la imagen con Jib (IMAGE_NAME configurable)
+    cmds:
+      - "{{.MVN}} -B -DskipTests package jib:dockerBuild -Djib.to.image={{.IMAGE_NAME}}:{{.VERSION}}"
+
+  push_image:
+    desc: Construye y publica la imagen (requiere login previo al registry)
+    cmds:
+      - "{{.MVN}} -B -DskipTests package jib:build -Djib.to.image={{.IMAGE_NAME}}:{{.VERSION}} -Djib.to.tags=latest"
+
+  local-up:
+    desc: Levanta las dependencias locales (compose.yml)
+    cmds:
+      - docker compose up -d --wait
+
+  local-down:
+    desc: Baja las dependencias locales
+    cmds:
+      - docker compose down
+
+  local-logs:
+    desc: Logs de las dependencias locales
+    cmds:
+      - docker compose logs -f
+
+  k8s_apply:
+    desc: Aplica los manifests kustomize (deployment/base)
+    cmds:
+      - kubectl apply -k deployment/base
+
+  new_entity:
+    desc: "Genera un CRUD completo. Ej: task new_entity -- Alumno nombre:String edad:Integer email:String?"
+    cmds:
+      - java tools/NewEntity.java {{.CLI_ARGS}}
+
+  coverage:
+    desc: Corre verify y muestra donde quedo el reporte de cobertura (JaCoCo)
+    cmds:
+      - "{{.MVN}} -B -ntp verify"
+      - 'echo "Reporte: target/site/jacoco/index.html"'
+
+  deps_updates:
+    desc: Lista las dependencias con versiones nuevas disponibles
+    cmds:
+      - "{{.MVN}} -B -ntp versions:display-dependency-updates"
+
+  sbom:
+    desc: Genera el SBOM CycloneDX en target/bom.json (inventario de dependencias; no es un escaneo de vulnerabilidades)
+    cmds:
+      - "{{.MVN}} -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom"
+      - 'echo "SBOM: target/bom.json"'
+
+  doctor:
+    desc: Muestra las versiones de las herramientas (Java, Maven, Docker, Node)
+    cmds:
+      - java -version
+      - "{{.MVN}} -v"
+      - docker --version
+
+  db_reset:
+    desc: Borra y recrea la base local (pierde los datos locales)
+    cmds:
+      - docker compose down -v postgres
+      - docker compose up -d --wait postgres
+
+  clean:
+    desc: Limpia target/
+    cmds:
+      - "{{.MVN}} -B clean"

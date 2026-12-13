@@ -1,6 +1,6 @@
 # Unidad 4 — microservicios (código)
 
-Etapa 4: borde nginx + monolito (solo identidad, copia en `monolith/`) + **catalog-service** + **basket-service** + **ordering-service**. El carrito consulta al catálogo por HTTP con timeouts, reintento en GET y circuit breaker; el checkout (ordering-service) lee y vacía el carrito por HTTP (pedido primero, vaciado después, reintento con la misma Idempotency-Key). Solo local; Render sigue con el monolito del lab 1.
+Etapa 6b (pagos y stock): el checkout es una saga orquestada por ordering con **stock-service** y **payment-service** (pedido PENDING → CONFIRMED/REJECTED, compensaciones, JWT de servicio); ver docs/SDD-U4-E6B.md. Etapa 4: borde nginx + monolito (solo identidad, copia en `monolith/`) + **catalog-service** + **basket-service** + **ordering-service**. El carrito consulta al catálogo por HTTP con timeouts, reintento en GET y circuit breaker; el checkout (ordering-service) lee y vacía el carrito por HTTP (pedido primero, vaciado después, reintento con la misma Idempotency-Key). Solo local; Render sigue con el monolito del lab 1.
 
 ```
 cp .env.example .env

@@ -1,0 +1,9 @@
+{
+  "artifactId": "payment-service",
+  "groupId": "com.eshop",
+  "basePackage": "com.eshop.payment",
+  "archetype": "com.nacionservicios.emv:microservice-hexagonal-archetype:2.15.1",
+  "bomVersion": "2.15.1",
+  "capabilities": "core,errors,observability,openapi,persistence,testing,jwt-resource",
+  "imageName": "gallardofabian/payment-service"
+}

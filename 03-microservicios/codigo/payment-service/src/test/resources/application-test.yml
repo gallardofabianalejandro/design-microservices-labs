@@ -1,0 +1,17 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+  datasource:
+    hikari:
+      # Los tests de concurrencia lanzan mas hilos que el pool por defecto
+      maximum-pool-size: 40
+      connection-timeout: 30000
+app:
+  web:
+    username: test
+    password: test
+  infra:
+    security:
+      resource:
+        secret: test-only-secret-test-only-secret-0123456789

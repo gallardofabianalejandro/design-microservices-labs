@@ -12,6 +12,8 @@
         <module>basket-service</module>
         <module>catalog-service</module>
         <module>ordering-service</module>
+        <module>stock-service</module>
+        <module>payment-service</module>
         <module>monolith</module>
     </modules>
 </project>

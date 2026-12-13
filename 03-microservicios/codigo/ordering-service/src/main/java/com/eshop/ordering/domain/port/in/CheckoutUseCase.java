@@ -5,6 +5,6 @@ import com.eshop.ordering.domain.model.ShippingAddress;
 
 public interface CheckoutUseCase {
 
-    /** Idempotente: la misma {@code idempotencyKey} con la misma direccion devuelve el pedido ya creado. */
-    CheckoutResult checkout(String userName, ShippingAddress address, String idempotencyKey);
+    /** Crea el pedido PENDING y arranca su proceso. Idempotente: la misma {@code idempotencyKey} con la misma solicitud devuelve el pedido ya creado. */
+    CheckoutResult checkout(String userName, ShippingAddress address, String paymentToken, String idempotencyKey);
 }

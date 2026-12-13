@@ -52,7 +52,7 @@ public class OrderController {
             @Valid @RequestBody CheckoutRequest request) {
         var key = requireUuid(idempotencyKey);
         var outcome = CheckoutOutcome.from(
-                checkout.checkout(authentication.getName(), request.shippingAddress().toDomain(), key));
+                checkout.checkout(authentication.getName(), request.shippingAddress().toDomain(), request.paymentTokenOrDefault(), key));
         var location = URI.create("/api/v1/orders/" + outcome.order().id());
         if (outcome.replayed()) {
             return ResponseEntity.ok()

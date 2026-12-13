@@ -6,6 +6,7 @@ import com.eshop.ordering.domain.port.out.OrderRepository;
 import com.eshop.ordering.domain.model.Paged;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
@@ -25,6 +26,18 @@ public class JpaOrderRepositoryAdapter implements OrderRepository {
     @Transactional
     public Order save(Order order, String idempotencyKey, String requestHash) {
         return jpa.saveAndFlush(OrderEntity.from(order, idempotencyKey, requestHash)).toDomain();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Order> findById(UUID id) {
+        return jpa.findById(id).map(OrderEntity::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public void updateStatus(UUID id, com.eshop.ordering.domain.model.OrderStatus status, @Nullable String reason) {
+        jpa.updateStatus(id, status, reason == null ? null : reason.substring(0, Math.min(reason.length(), 300)));
     }
 
     @Override

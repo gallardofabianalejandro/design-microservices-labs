@@ -19,8 +19,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
-/** Pedido confirmado (tabla shop_order: "order" es palabra reservada en SQL) con sus lineas en order_item. */
+/** Pedido (tabla shop_order: "order" es palabra reservada en SQL) con sus lineas en order_item. */
 @Entity
 @Table(schema = "ordering", name = "shop_order")
 public class OrderEntity {
@@ -53,6 +54,9 @@ public class OrderEntity {
     @Column(nullable = false, length = 20)
     private OrderStatus status;
 
+    @Column(name = "rejection_reason", length = 300)
+    private @Nullable String rejectionReason;
+
     @Column(name = "idempotency_key", length = 100)
     private String idempotencyKey;
 
@@ -77,6 +81,7 @@ public class OrderEntity {
         entity.addressLine = order.address().addressLine();
         entity.createdAt = order.createdAt();
         entity.status = order.status();
+        entity.rejectionReason = order.rejectionReason();
         entity.idempotencyKey = idempotencyKey;
         entity.requestHash = requestHash;
         order.items().stream().map(OrderItemEmbeddable::from).forEach(entity.items::add);
@@ -95,6 +100,7 @@ public class OrderEntity {
                 totalPrice,
                 new ShippingAddress(firstName, lastName, emailAddress, addressLine),
                 createdAt,
-                status);
+                status,
+                rejectionReason);
     }
 }

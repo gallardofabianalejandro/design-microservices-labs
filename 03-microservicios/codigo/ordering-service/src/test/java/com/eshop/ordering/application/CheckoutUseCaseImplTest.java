@@ -23,7 +23,7 @@ import com.eshop.ordering.domain.model.OrderLine;
 import com.eshop.ordering.domain.model.ShippingAddress;
 import com.eshop.ordering.domain.port.out.CartClient;
 import com.eshop.ordering.domain.port.out.IdempotencyGuard;
-import com.eshop.ordering.domain.port.out.OrderEvents;
+import com.eshop.ordering.domain.port.out.OrderProcess;
 import com.eshop.ordering.domain.port.out.OrderRepository;
 import com.eshop.ordering.domain.model.Paged;
 import java.math.BigDecimal;
@@ -44,28 +44,28 @@ class CheckoutUseCaseImplTest {
 
     private final CartClient carts = mock(CartClient.class);
     private final OrderRepository orders = mock(OrderRepository.class);
-    private final OrderEvents events = mock(OrderEvents.class);
+    private final OrderProcess process = mock(OrderProcess.class);
     private final IdempotencyGuard guard = mock(IdempotencyGuard.class);
     private final CheckoutUseCaseImpl checkoutUseCase =
-            new CheckoutUseCaseImpl(carts, orders, events, guard, TransactionOperations.withoutTransaction());
+            new CheckoutUseCaseImpl(carts, orders, process, guard, TransactionOperations.withoutTransaction());
 
     private static CartSnapshot cartWithLantern(long version) {
         return new CartSnapshot(List.of(LANTERN), version);
     }
 
     @Test
-    void checkout_whenFirstTimeWithItems_thenSavesOrderPublishesTheEventWithTheReadVersionAndCompletesTheKey() {
+    void checkout_whenFirstTimeWithItems_thenSavesOrderStartsTheProcessWithTheReadVersionAndCompletesTheKey() {
         when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
         when(carts.current()).thenReturn(cartWithLantern(4));
         when(guard.tryAcquire(SCOPED)).thenReturn(true);
         when(orders.save(any(), anyString(), anyString())).thenAnswer(i -> i.getArgument(0));
 
-        var result = checkoutUseCase.checkout("swn", ADDRESS, KEY);
+        var result = checkoutUseCase.checkout("swn", ADDRESS, "tok_visa", KEY);
 
         assertThat(result.replayed()).isFalse();
         assertThat(result.order().items()).containsExactly(LANTERN);
         verify(guard).complete(SCOPED);
-        verify(events).orderPlaced(result.order(), 4);
+        verify(process).start(result.order(), "tok_visa", 4);
     }
 
     @Test
@@ -74,9 +74,9 @@ class CheckoutUseCaseImplTest {
         when(carts.current()).thenReturn(new CartSnapshot(List.of(), 0));
         when(guard.tryAcquire(SCOPED)).thenReturn(true);
 
-        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(EmptyCartException.class);
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, "tok_visa", KEY)).isInstanceOf(EmptyCartException.class);
         verify(orders, never()).save(any(), anyString(), anyString());
-        verify(events, never()).orderPlaced(any(), anyLong());
+        verify(process, never()).start(any(), anyString(), anyLong());
     }
 
     @Test
@@ -84,7 +84,7 @@ class CheckoutUseCaseImplTest {
         when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.empty());
         when(carts.current()).thenThrow(new CartUnavailableException("caido"));
 
-        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(CartUnavailableException.class);
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, "tok_visa", KEY)).isInstanceOf(CartUnavailableException.class);
         verify(guard, never()).tryAcquire(anyString());
         verify(orders, never()).save(any(), anyString(), anyString());
     }
@@ -107,7 +107,7 @@ class CheckoutUseCaseImplTest {
             captured[0] = i.getArgument(2);
             return i.getArgument(0);
         });
-        new CheckoutUseCaseImpl(carts2, repo, mock(OrderEvents.class), gate, TransactionOperations.withoutTransaction()).checkout("swn", address, KEY);
+        new CheckoutUseCaseImpl(carts2, repo, mock(OrderProcess.class), gate, TransactionOperations.withoutTransaction()).checkout("swn", address, "tok_visa", KEY);
         return captured[0];
     }
 
@@ -116,12 +116,12 @@ class CheckoutUseCaseImplTest {
         var stored = storedOrder(ADDRESS);
         when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(stored));
 
-        var result = checkoutUseCase.checkout("swn", ADDRESS, KEY);
+        var result = checkoutUseCase.checkout("swn", ADDRESS, "tok_visa", KEY);
 
         assertThat(result.replayed()).isTrue();
         assertThat(result.order()).isEqualTo(stored.order());
         verify(carts, never()).current();
-        verify(events, never()).orderPlaced(any(), anyLong());
+        verify(process, never()).start(any(), anyString(), anyLong());
         verify(guard, never()).tryAcquire(anyString());
     }
 
@@ -131,9 +131,9 @@ class CheckoutUseCaseImplTest {
         when(carts.current()).thenReturn(cartWithLantern(4));
         when(guard.tryAcquire(SCOPED)).thenReturn(true);
         when(orders.save(any(), anyString(), anyString())).thenAnswer(i -> i.getArgument(0));
-        org.mockito.Mockito.doThrow(new IllegalStateException("outbox caido")).when(events).orderPlaced(any(), anyLong());
+        org.mockito.Mockito.doThrow(new IllegalStateException("outbox caido")).when(process).start(any(), anyString(), anyLong());
 
-        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, "tok_visa", KEY)).isInstanceOf(IllegalStateException.class);
         verify(guard, never()).complete(anyString());
     }
 
@@ -142,7 +142,7 @@ class CheckoutUseCaseImplTest {
         var storedOne = storedOrder(ADDRESS);
         when(orders.findByIdempotencyKey("swn", KEY)).thenReturn(Optional.of(storedOne));
 
-        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", OTHER, KEY)).isInstanceOf(IdempotencyKeyReusedException.class);
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", OTHER, "tok_visa", KEY)).isInstanceOf(IdempotencyKeyReusedException.class);
     }
 
     @Test
@@ -151,7 +151,7 @@ class CheckoutUseCaseImplTest {
         when(carts.current()).thenReturn(cartWithLantern(4));
         when(guard.tryAcquire(SCOPED)).thenReturn(false);
 
-        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, KEY)).isInstanceOf(IdempotencyKeyInProgressException.class);
+        assertThatThrownBy(() -> checkoutUseCase.checkout("swn", ADDRESS, "tok_visa", KEY)).isInstanceOf(IdempotencyKeyInProgressException.class);
     }
 
     @Test

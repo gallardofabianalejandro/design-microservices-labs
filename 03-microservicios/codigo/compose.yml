@@ -19,6 +19,8 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?}
       BASKET_DB_PASSWORD: ${BASKET_DB_PASSWORD:?}
       ORDERING_DB_PASSWORD: ${ORDERING_DB_PASSWORD:?}
+      STOCK_DB_PASSWORD: ${STOCK_DB_PASSWORD:?}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
     volumes:
       - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -117,10 +119,54 @@ services:
       DB_PASSWORD: ${ORDERING_DB_PASSWORD}
       JWKS_URI: http://monolith:8080/.well-known/jwks.json
       BASKET_URL: http://basket-service:8080
+      STOCK_URL: http://stock-service:8080
+      PAYMENT_URL: http://payment-service:8080
+      SERVICE_AUTH_SECRET: ${JWT_SECRET:?}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
+      stock-service: {condition: service_healthy}
+      payment-service: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  # Servicios internos de la saga del checkout: sin ruta en el borde, solo los llama ordering con un token de servicio.
+  stock-service:
+    image: gallardofabian/stock-service:e4-local
+    environment:
+      <<: *otel
+      SPRING_PROFILES_ACTIVE: production
+      PORT: "8080"
+      DB_HOST: postgres
+      DB_NAME: stock
+      DB_USERNAME: stock_svc
+      DB_PASSWORD: ${STOCK_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?}
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  payment-service:
+    image: gallardofabian/payment-service:e4-local
+    environment:
+      <<: *otel
+      SPRING_PROFILES_ACTIVE: production
+      PORT: "8080"
+      DB_HOST: postgres
+      DB_NAME: payment
+      DB_USERNAME: payment_svc
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?}
+    depends_on:
+      postgres: {condition: service_healthy}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
       interval: 5s

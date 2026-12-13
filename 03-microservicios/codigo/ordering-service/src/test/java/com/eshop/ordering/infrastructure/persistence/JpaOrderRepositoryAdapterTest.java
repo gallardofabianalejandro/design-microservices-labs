@@ -84,6 +84,6 @@ class JpaOrderRepositoryAdapterTest {
         var stored = orders.findByIdAndUserName(order.id(), "swn").orElseThrow();
         assertThat(stored.items()).hasSize(1);
         assertThat(stored.items().getFirst().quantity()).isEqualTo(2);
-        assertThat(stored.status()).isEqualTo(com.eshop.ordering.domain.model.OrderStatus.PLACED);
+        assertThat(stored.status()).isEqualTo(com.eshop.ordering.domain.model.OrderStatus.PENDING);
     }
 }
