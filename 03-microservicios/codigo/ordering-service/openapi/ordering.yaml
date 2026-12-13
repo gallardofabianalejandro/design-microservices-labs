@@ -222,6 +222,10 @@ components:
       properties:
         shippingAddress:
           $ref: '#/components/schemas/Address'
+        paymentToken:
+          type: string
+          minLength: 1
+          maxLength: 100
     Order:
       type: object
       required:
@@ -247,12 +251,16 @@ components:
         status:
           type: string
           enum:
-          - PLACED
+          - PENDING
+          - CONFIRMED
+          - REJECTED
         createdAt:
           type: string
           format: date-time
         shippingAddress:
           $ref: '#/components/schemas/Address'
+        rejectionReason:
+          type: string
     OrderSummary:
       type: object
       required:
@@ -272,7 +280,9 @@ components:
         status:
           type: string
           enum:
-          - PLACED
+          - PENDING
+          - CONFIRMED
+          - REJECTED
         createdAt:
           type: string
           format: date-time

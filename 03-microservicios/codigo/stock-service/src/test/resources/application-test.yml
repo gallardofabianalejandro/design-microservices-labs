@@ -1,0 +1,11 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+app:
+  infra:
+    security:
+      mode: resource
+      resource:
+        secret: test-only-secret-test-only-secret-0123456789
+        audience: ""

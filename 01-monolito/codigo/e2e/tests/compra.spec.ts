@@ -43,8 +43,11 @@ test('compra completa: elegir, checkout, generar el pedido y verlo en mis pedido
   await page.getByRole('link', { name: 'Mis pedidos' }).click();
   await expect(page.locator('main table tbody tr')).toHaveCount(1);
 
-  await page.goto('/cart');
-  await expect(page.getByText('Tu carrito está vacío.')).toBeVisible();
+  // Con microservicios el carrito se vacia por evento, un instante despues del pedido: recargar hasta verlo vacio.
+  await expect(async () => {
+    await page.goto('/cart');
+    await expect(page.getByText('Tu carrito está vacío.')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
 });
 
 test('si la respuesta del checkout se pierde, reintentar no duplica el pedido', async ({ page }) => {

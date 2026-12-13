@@ -1,0 +1,34 @@
+# Pedidos de la API. Si el servicio tiene login (jwt-auth), correr antes "Login" en auth.http.
+
+### Salud del servicio
+GET {{baseUrl}}/actuator/health
+
+> {%
+  client.test("el servicio esta UP", function () {
+    client.assert(response.body.status === "UP", "estado: " + response.body.status);
+  });
+%}
+
+### Documentacion de la API (OpenAPI en JSON)
+GET {{baseUrl}}/v3/api-docs
+
+
+### Reservar stock (token de servicio con scope internal en {{serviceToken}})
+POST {{baseUrl}}/api/v1/reservations
+Authorization: Bearer {{serviceToken}}
+Idempotency-Key: 6f1d0b0e-0000-4000-8000-000000000001
+Content-Type: application/json
+
+{"orderId": "6f1d0b0e-0000-4000-8000-0000000000aa", "lines": [{"productId": 1, "quantity": 2}]}
+
+### Stock disponible
+GET {{baseUrl}}/api/v1/stock/1
+Authorization: Bearer {{serviceToken}}
+
+### Liberar
+POST {{baseUrl}}/api/v1/reservations/6f1d0b0e-0000-4000-8000-0000000000aa/release
+Authorization: Bearer {{serviceToken}}
+
+### Confirmar
+POST {{baseUrl}}/api/v1/reservations/6f1d0b0e-0000-4000-8000-0000000000aa/commit
+Authorization: Bearer {{serviceToken}}

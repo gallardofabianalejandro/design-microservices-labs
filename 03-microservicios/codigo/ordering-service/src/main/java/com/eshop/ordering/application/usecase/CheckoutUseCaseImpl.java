@@ -12,7 +12,7 @@ import com.eshop.ordering.domain.port.in.GetOrderUseCase;
 import com.eshop.ordering.domain.port.in.ListOrdersUseCase;
 import com.eshop.ordering.domain.port.out.CartClient;
 import com.eshop.ordering.domain.port.out.IdempotencyGuard;
-import com.eshop.ordering.domain.port.out.OrderEvents;
+import com.eshop.ordering.domain.port.out.OrderProcess;
 import com.eshop.ordering.domain.port.out.OrderRepository;
 import com.eshop.ordering.domain.model.Paged;
 import java.nio.charset.StandardCharsets;
@@ -28,29 +28,28 @@ import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Checkout idempotente con el carrito en otro servicio. Se lee el carrito (sin estado) y, en una transaccion, se toma la
- * clave, se guarda el pedido, se registra OrderPlaced en el outbox y se completa la clave. El carrito se vacia cuando
- * basket consume el evento: no hay ventana entre el commit y el mensaje.
+ * clave, se guarda el pedido PENDING y se arranca su saga; el cobro y el stock los resuelve la saga, no esta llamada.
  */
 @Service
 public class CheckoutUseCaseImpl implements CheckoutUseCase, ListOrdersUseCase, GetOrderUseCase {
 
     private final CartClient carts;
     private final OrderRepository orders;
-    private final OrderEvents events;
+    private final OrderProcess process;
     private final IdempotencyGuard idempotency;
     private final TransactionOperations tx;
 
-    public CheckoutUseCaseImpl(CartClient carts, OrderRepository orders, OrderEvents events, IdempotencyGuard idempotency, TransactionOperations tx) {
+    public CheckoutUseCaseImpl(CartClient carts, OrderRepository orders, OrderProcess process, IdempotencyGuard idempotency, TransactionOperations tx) {
         this.carts = carts;
         this.orders = orders;
-        this.events = events;
+        this.process = process;
         this.idempotency = idempotency;
         this.tx = tx;
     }
 
     @Override
-    public CheckoutResult checkout(String userName, ShippingAddress address, String idempotencyKey) {
-        var requestHash = fingerprint(address);
+    public CheckoutResult checkout(String userName, ShippingAddress address, String paymentToken, String idempotencyKey) {
+        var requestHash = fingerprint(address, paymentToken);
         var existing = tx.execute(status -> orders.findByIdempotencyKey(userName, idempotencyKey).orElse(null));
         if (existing != null) {
             return replayResult(existing.order(), existing.requestHash(), requestHash, idempotencyKey);
@@ -64,7 +63,7 @@ public class CheckoutUseCaseImpl implements CheckoutUseCase, ListOrdersUseCase, 
                 return replayResult(raced.order(), raced.requestHash(), requestHash, idempotencyKey);
             }
             var order = orders.save(Order.place(userName, cart, address), idempotencyKey, requestHash);
-            events.orderPlaced(order, cart.version());
+            process.start(order, paymentToken, cart.version());
             idempotency.complete(scopedKey);
             return new CheckoutResult(order, false);
         });
@@ -89,9 +88,9 @@ public class CheckoutUseCaseImpl implements CheckoutUseCase, ListOrdersUseCase, 
         return orders.findByIdAndUserName(orderId, userName).orElseThrow(() -> new OrderNotFoundException(orderId));
     }
 
-    /** Huella de la direccion con cada campo precedido por su largo, para que dos direcciones distintas no coincidan. */
-    private static String fingerprint(ShippingAddress address) {
-        var canonical = Stream.of(address.firstName(), address.lastName(), address.emailAddress(), address.addressLine())
+    /** Huella de la solicitud (direccion y medio de pago) con cada campo precedido por su largo, para que dos direcciones distintas no coincidan. */
+    private static String fingerprint(ShippingAddress address, String paymentToken) {
+        var canonical = Stream.of(address.firstName(), address.lastName(), address.emailAddress(), address.addressLine(), paymentToken)
                 .map(field -> field.length() + ":" + field)
                 .collect(Collectors.joining("|"));
         try {

@@ -131,6 +131,12 @@ app:
   ordering:
     basket:
       url: ${BASKET_URL:http://localhost:8082}
+    stock:
+      url: ${STOCK_URL:http://localhost:8084}
+    payment:
+      url: ${PAYMENT_URL:http://localhost:8085}
+    service-auth:
+      secret: ${SERVICE_AUTH_SECRET:${app.infra.security.resource.secret:}}
   infra:
     security:
       mode: resource
@@ -145,6 +151,8 @@ app:
     kafka:
       outbox:
         enabled: true
+    saga:
+      poll-interval: ${SAGA_POLL_INTERVAL:500ms}
     core:
       enabled: true
     errors:

@@ -17,5 +17,10 @@ public interface OrderRepository {
     /** Solo si el pedido es de ese usuario. */
     Optional<Order> findByIdAndUserName(UUID id, String userName);
 
+    Optional<Order> findById(UUID id);
+
+    /** Cambia el estado del pedido (y el motivo si fue rechazado). */
+    void updateStatus(UUID id, com.eshop.ordering.domain.model.OrderStatus status, @org.jspecify.annotations.Nullable String reason);
+
     Optional<IdempotentOrder> findByIdempotencyKey(String userName, String idempotencyKey);
 }
