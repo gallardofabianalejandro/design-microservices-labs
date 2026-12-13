@@ -1,6 +1,6 @@
 {
   "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
-  "subtitle": "Etapas 1 a 4: catalog, basket y ordering como servicios, borde nginx y monolito solo con identidad, solo local · 2026-12-12",
+  "subtitle": "Etapas 1 a 5: catalog, basket y ordering como servicios, borde nginx, identity firma con RS256 y los servicios validan con JWKS, solo local · 2026-12-13",
   "output": "Historial-arquitectura-unidad-4",
   "sections": [
     {
@@ -784,6 +784,141 @@
           ]
         ]
       }
+    },
+    {
+      "heading": "Etapa 5: identity firma RS256 y los servicios validan con su clave pública",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: el access token ya no se firma con un secreto compartido. identity lo firma con RS256 (claims iss, aud eshop-api, sub, roles, jti; header typ at+jwt y kid) y publica la clave pública en /.well-known/jwks.json. catalog, basket y ordering la leen, la guardan en cache y rechazan clave ajena, tipo, emisor, audiencia o vencimiento incorrectos. El refresh token sigue HS256 y es interno de identity. Qué no cambió: Render y el monolito del lab 1.",
+        "Rotación: el JWKS publica la clave actual y la pública anterior; ante un kid desconocido el servicio vuelve a pedir el JWKS, así que no hace falta reiniciarlo. En production la clave privada es obligatoria (SIGNING_KEY); sin ella el servicio no arranca.",
+        "Reutilización: la validación se había copiado en tres servicios; se llevó al starter security del ecosistema (modo resource, release 2.11.0, PR #68) y los servicios borraron sus decoders. El archetype jwt-resource ya no genera código de seguridad propio. Detalle en SDD-U4-E5 y ADR-U4-009 (ADR-016 del ecosistema)."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 5",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-9-u4e5.png",
+        "width_mm": 175,
+        "caption": "Solo identity firma; los tres servicios verifican con el JWKS"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 5",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e5.png",
+        "width_mm": 175,
+        "caption": "Orden de los controles al validar un token"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 5",
+      "paragraphs": [
+        "Tests: identity 67, catalog 46, basket 68, ordering 49 (los tres últimos bajaron porque salieron las pruebas de los decoders copiados; ahora las cubre el starter con 26 tests). El archetype con jwt-resource genera un proyecto que compila y pasa 14 tests.",
+        "e2e en serie: 18 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye RS256 con kid, HS256 viejo rechazado en los tres servicios y rotación reiniciando identity. Playwright del lab 1: 14 de 14 por el borde. k6: p95 11 ms y 0 % de errores. CI verde en los PR del lab (#20, #21) y del ecosistema (#68).",
+        "Hallazgos en el camino: el compose tenía un YAML roto (un dos puntos sin comillas) y los archivos e2e en paralelo se pisaban entre sí (uno detiene servicios, otro reinicia identity): se corren en serie. El test de salir tenía una carrera con el clic y se arregló esperando la respuesta del logout."
+      ]
+    },
+    {
+      "heading": "Ref card de la etapa 5",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Pieza",
+          "Qué resuelve",
+          "Qué todavía no",
+          "Imprescindible"
+        ],
+        "col_widths_mm": [
+          34,
+          50,
+          52,
+          34
+        ],
+        "rows": [
+          [
+            "Firma asimétrica RS256 + JWKS",
+            "Solo identity puede emitir tokens; los demás solo verifican",
+            "La clave vive en una variable de entorno, no en un gestor de secretos",
+            "Sí, con más de un servicio"
+          ],
+          [
+            "Rotación con clave anterior",
+            "Cambiar la clave sin cortar sesiones ni reiniciar servicios",
+            "Hay que publicar la anterior hasta que venzan sus tokens",
+            "Sí, en producción"
+          ],
+          [
+            "typ at+jwt y audiencia",
+            "Un token de otro uso o sistema no sirve acá",
+            "Más campos que mantener alineados",
+            "Recomendable"
+          ],
+          [
+            "Modo resource en el starter",
+            "Una sola implementación probada para todos los servicios",
+            "Cambiar el starter toca a todos a la vez",
+            "Sí, tras el 3er servicio"
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Fichas de la etapa 5",
+      "page_break": true,
+      "table": {
+        "headers": [
+          "Ficha 8",
+          "Validar tokens con JWKS"
+        ],
+        "col_widths_mm": [
+          34,
+          136
+        ],
+        "rows": [
+          [
+            "Beneficios",
+            "Ningún servicio guarda secretos; un servicio comprometido no puede falsificar tokens de otros; rotación sin reinicios."
+          ],
+          [
+            "Lo que NO mejora",
+            "No es autorización fina ni revocación inmediata: un token robado sirve hasta que vence."
+          ],
+          [
+            "Cuándo sí",
+            "Más de un servicio que confía en el mismo emisor."
+          ],
+          [
+            "Cuándo no",
+            "Un solo proceso que firma y valida: el secreto compartido alcanza."
+          ],
+          [
+            "¿Imprescindible?",
+            "Sí en cuanto otro equipo o servicio valida tokens; antes es opcional."
+          ],
+          [
+            "Prerrequisitos",
+            "Un emisor que publique el JWKS y relojes razonablemente sincronizados."
+          ],
+          [
+            "Costo",
+            "Pedido de red para la clave (con cache y timeout de 2 s) y gestión de la clave privada."
+          ],
+          [
+            "En el lab",
+            "identity firma, tres servicios validan con el starter 2.11.0; 18 pruebas e2e verdes."
+          ]
+        ]
+      }
+    },
+    {
+      "heading": "Análisis previo a eventos: qué se decidió",
+      "page_break": true,
+      "paragraphs": [
+        "Antes de seguir se hizo un análisis con siete agentes (docs/ANALISIS-ECOSISTEMA-Y-EVENT-DRIVEN.md) para no escribir código que luego se borre. Conclusiones: el broker es elegible por servicio (Kafka o RabbitMQ; Pub/Sub en GCP); outbox transaccional en cada base con relé por sondeo; eventos CloudEvents con tipo versionado; consumidores idempotentes por el id del evento; saga orquestada para el checkout con pagos y stock; solo después gateway, BFF y GraphQL.",
+        "Orden acordado: starter de testing (2.12.0), spike de Spring Modulith contra outbox propio, y recién entonces outbox, idempotencia con resultado y saga en el ecosistema y en el archetype. Decisiones en ADR-U4-009 y ADR-U4-010 del lab y ADR-016/017 del ecosistema."
+      ]
     }
   ]
 }

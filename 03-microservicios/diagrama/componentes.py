@@ -180,5 +180,39 @@ d8.guia('Un servicio nuevo se genera con el archetype y trae la seguridad (solo 
         'Si algo se repite en tres servicios (como la fabrica de errores), se lleva al ecosistema en vez de copiarlo otra vez.',
         'Flecha llena: llama. Flecha punteada: implementa. Probado solo en local.')
 
+v9=Page('Vista general 9 - microservicios E5'); v9.title('eShop - arquitectura general (unidad 4, etapa 5: solo identity firma los tokens y los demas servicios los verifican con su clave publica, solo local)')
+nav9=v9.card('googlechrome','#4285F4','Navegador','usuario final',40,380,230,80)
+v9.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,40,1430,860,'group',True)
+edge9=v9.card('nginx','#009639','Borde nginx :8090','sin cambios de rutas',340,350,340,140)
+cat9=v9.card('springboot','#6DB33F','catalog-service','valida con JWKS (starter security 2.11.0)',900,70,340,90)
+bas9=v9.card('springboot','#6DB33F','basket-service','valida con JWKS (starter security 2.11.0)',900,250,340,90)
+ord9=v9.card('springboot','#6DB33F','ordering-service','valida con JWKS (starter security 2.11.0)',900,450,340,90)
+mon9=v9.card('springboot','#6DB33F','identity (eshop-monolith)','firma RS256 con la clave privada\npublica /.well-known/jwks.json',900,690,340,110,border='#2e7d32')
+key9=v9.box('<b>Clave privada</b>\nvariable SIGNING_KEY (PEM)\nobligatoria en production\n<b>clave anterior</b>: solo la publica,\npara rotar sin cortar sesiones',1400,690,300,130,'ext')
+v9.link(nav9,edge9,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v9.link(edge9,mon9,'login',exit='exitX=1;exitY=0.95;entryX=0;entryY=0.5;')
+v9.link(edge9,cat9,'',exit='exitX=1;exitY=0.1;entryX=0;entryY=0.5;'); v9.link(edge9,bas9,'',exit='exitX=1;exitY=0.35;entryX=0;entryY=0.5;'); v9.link(edge9,ord9,'',exit='exitX=1;exitY=0.65;entryX=0;entryY=0.5;')
+v9.link(ord9,mon9,'los tres servicios leen el JWKS\n(cache, 2 s de timeout)',True,exit='exitX=0.5;exitY=1;entryX=0.5;entryY=0;')
+v9.link(key9,mon9,'firma',exit='exitX=0;exitY=0.5;entryX=1;entryY=0.5;')
+v9.guia('Etapa 5: antes los cuatro procesos compartian un secreto, asi que cualquiera podia emitir tokens. Ahora solo identity tiene la clave privada (RS256) y publica la publica en un JWKS.',
+        'Los servicios piden ese JWKS, lo guardan en cache y rechazan tokens con otra clave, otro tipo (at+jwt), otro emisor, otra audiencia o vencidos. Ya no guardan ningun secreto.',
+        'Al rotar la clave, un kid desconocido hace que el servicio vuelva a pedir el JWKS: no hace falta reiniciarlos.',
+        'Flecha llena: llamada. Flecha punteada: lectura del JWKS. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d9=Page('Detalle E5'); d9.title('Como se valida un token (etapa 5 de la unidad 4): firma, tipo, emisor, audiencia y vencimiento')
+t0=d9.box('<b>Authorization: Bearer ...</b>\nencabezado: alg RS256, typ at+jwt, kid',40,60,320,90,'front')
+d9.box('Servicio (modo resource del starter security)',440,40,700,640,'group',True)
+q1=d9.box('<b>1. Clave por kid</b>\nbusca el kid en el JWKS en cache;\nsi no esta, lo vuelve a pedir una vez',470,90,640,80,'infra')
+q2=d9.box('<b>2. Firma y tipo</b>\nsolo RS256 con esa clave y typ at+jwt\n(un HS256 con el secreto viejo se rechaza)',470,220,640,80,'app')
+q3=d9.box('<b>3. Reclamos</b>\nemisor (iss), audiencia eshop-api (aud), vencimiento (exp)',470,350,640,80,'app')
+q4=d9.box('<b>4. Roles</b>\nel reclamo roles pasa a ROLE_*\nruta /api/** autenticada, el resto publico o denegado',470,480,640,80,'api')
+r0=d9.box('<b>Sin token valido</b>\n401 sin detalles',1220,220,300,80,'ext')
+r1=d9.box('<b>identity</b>\n/.well-known/jwks.json\nclave actual + anterior (publica)',1220,90,300,80,'infra')
+d9.link(t0,q1,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d9.link(q1,q2,'',exit=down); d9.link(q2,q3,'',exit=down); d9.link(q3,q4,'',exit=down)
+d9.link(q1,r1,'JWKS',True,exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d9.link(q2,r0,'falla',True,exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+d9.guia('Cada servicio decide solo si confia en un token, sin llamar a identity en cada pedido: solo lee la clave publica (en cache) y aplica los controles en orden.',
+        'Cualquier falla termina igual: 401 sin explicar por que, para no darle pistas a quien prueba tokens falsos.',
+        'Desde 2.11.0 esto lo hace el starter (app.infra.security.mode=resource); los tres servicios borraron su copia a mano.',
+        'Flecha llena: orden de los controles. Flecha punteada: lectura o falla. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9]))+'</mxfile>',encoding='utf-8')
