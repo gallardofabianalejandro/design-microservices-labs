@@ -30,7 +30,10 @@ test('registro desde la pantalla, ingreso y la sesion sobrevive a recargar', asy
 
 test('salir cierra la sesion y el carrito vuelve a pedir login', async ({ page }) => {
   await registerAndLogin(page);
-  await page.getByRole('button', { name: 'Salir' }).click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/auth/logout')),
+    page.getByRole('button', { name: 'Salir' }).click(),
+  ]);
   await page.goto('/cart');
   await expect(page).toHaveURL(/\/login/);
 });
