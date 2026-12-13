@@ -3,6 +3,9 @@ spring:
     compose:
       enabled: false
 app:
-  catalog:
-    jwt:
-      secret: test-only-secret-not-for-production-0123456789abcdef
+  infra:
+    security:
+      mode: resource
+      resource:
+        secret: test-only-secret-not-for-production-0123456789abcdef
+        audience: ""

@@ -99,7 +99,6 @@ class ArchitectureTest {
     void taikai_whenCheckingConventions_thenAllPass() {
         Taikai.builder()
                 .namespace("com.eshop.ordering")
-                .excludeClasses("com.eshop.ordering.infrastructure.config.JwtResourceSecurityConfig")
                 .java(java -> java.noUsageOfDeprecatedAPIs()
                         .methodsShouldNotDeclareGenericExceptions()
                         .utilityClassesShouldBeFinalAndHavePrivateConstructor()

@@ -110,12 +110,13 @@ management:
         enabled: ${OBSERVABILITY_ENABLED:false}
 
 app:
-  catalog:
-    jwt:
-      secret: ${JWT_SECRET:}
-      jwks-uri: ${JWKS_URI:}
-      issuer: ${JWT_ISSUER:ecosystem}
   infra:
+    security:
+      mode: resource
+      resource:
+        jwks-uri: ${JWKS_URI:}
+        issuer: ${JWT_ISSUER:ecosystem}
+        audience: ${JWT_AUDIENCE:eshop-api}
     core:
       enabled: true
     errors:
@@ -152,9 +153,6 @@ management:
       show-details: always
 
 app:
-  catalog:
-    jwt:
-      secret: local-dev-only-secret-not-for-production-0123456789
   infra:
     errors:
       include-stack-trace: true
@@ -172,5 +170,9 @@ management:
 
 app:
   infra:
+    security:
+      resource:
+        secret: local-dev-only-secret-not-for-production-0123456789
+        audience: ""
     errors:
       include-stack-trace: false
