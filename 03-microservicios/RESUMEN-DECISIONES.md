@@ -12,6 +12,7 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 | **E5** | identity firma RS256 y publica JWKS; los servicios validan con la clave pública | **Hecha** (local, compose) |
 | **E6** | Eventos: ordering publica `OrderPlaced` por outbox transaccional a Kafka; basket lo consume (idempotente) y vacía el carrito. Reemplaza el DELETE por HTTP | **Hecha** (local, compose) |
 | **E6b** | Pagos y stock: stock-service y payment-service nuevos; el checkout es una saga orquestada (reservar, cobrar, confirmar con pivote, compensaciones). Pedido PENDING -> CONFIRMED/REJECTED | **Hecha** (local, compose) |
+| **E7** | API gateway: gateway-service (Spring Cloud Gateway WebMVC) detrás de nginx; token en el borde, límite por usuario en el checkout, circuito por servicio, X-Upstream / X-Request-Id. Discovery por DNS (sin registro) | **Hecha** (local, compose) |
 | E7 | API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR | Pendiente |
 | E8 | BFF y aggregator, GraphQL, gRPC | Pendiente (se activa con un cliente que lo necesite) |
 

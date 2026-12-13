@@ -10,6 +10,7 @@
     <packaging>pom</packaging>
     <modules>
         <module>basket-service</module>
+        <module>gateway-service</module>
         <module>catalog-service</module>
         <module>ordering-service</module>
         <module>stock-service</module>

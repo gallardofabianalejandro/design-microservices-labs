@@ -4,7 +4,7 @@ vars:
   NODE_FRONT: '{{default "node" .NODE_FRONT}}'
 tasks:
   verify:
-    desc: Tests + cobertura de catalog, basket, ordering, stock, payment y del monolito (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
+    desc: Tests + cobertura de catalog, basket, ordering, stock, payment, gateway y del monolito (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
     cmds:
       - cmd: mvn -B -ntp verify
         dir: catalog-service
@@ -16,6 +16,8 @@ tasks:
         dir: stock-service
       - cmd: mvn -B -ntp verify
         dir: payment-service
+      - cmd: mvn -B -ntp verify
+        dir: gateway-service
       - cmd: mvn -B -ntp verify
         dir: monolith
   images:
@@ -31,6 +33,8 @@ tasks:
         dir: stock-service
       - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/payment-service:e4-local
         dir: payment-service
+      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/gateway-service:e4-local
+        dir: gateway-service
       - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/eshop-monolith:e4-local
         dir: monolith
   spa:
@@ -43,7 +47,7 @@ tasks:
     cmds:
       - node tools/gen-signing-key.mjs
   up:
-    desc: Levanta borde + monolito + catalog-service + basket-service + ordering-service + stock-service + payment-service (http://localhost:8090)
+    desc: Levanta borde + monolito + catalog-service + basket-service + ordering-service + stock-service + payment-service + gateway-service (http://localhost:8090)
     cmds:
       - cmd: test -f .env || cp .env.example .env
         platform: linux/darwin

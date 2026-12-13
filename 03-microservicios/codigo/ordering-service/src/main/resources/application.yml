@@ -153,6 +153,8 @@ app:
         enabled: true
     saga:
       poll-interval: ${SAGA_POLL_INTERVAL:500ms}
+      # Con 8 intentos y espera creciente la saga aguanta un servicio que tarda un par de minutos en volver
+      max-attempts: ${SAGA_MAX_ATTEMPTS:8}
     core:
       enabled: true
     errors:

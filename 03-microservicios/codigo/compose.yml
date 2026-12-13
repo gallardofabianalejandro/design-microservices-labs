@@ -173,10 +173,31 @@ services:
       retries: 40
       start_period: 20s
 
+  # API gateway: valida el JWT, limita el checkout por usuario, corta circuitos por servicio y rutea.
+  # Volver al catalogo del monolito: CATALOG_UPSTREAM=monolith (con la imagen u1-final).
+  gateway-service:
+    image: gallardofabian/gateway-service:e4-local
+    environment:
+      <<: *otel
+      SPRING_PROFILES_ACTIVE: production
+      JWKS_URI: http://monolith:8080/.well-known/jwks.json
+      CATALOG_URL: http://${CATALOG_UPSTREAM:-catalog-service}:8080
+      BASKET_URL: http://basket-service:8080
+      ORDERING_URL: http://ordering-service:8080
+      IDENTITY_URL: http://monolith:8080
+    depends_on:
+      monolith: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+      basket-service: {condition: service_healthy}
+      ordering-service: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
   edge:
     image: nginx:1.27-alpine
-    environment:
-      CATALOG_UPSTREAM: ${CATALOG_UPSTREAM:-catalog-service}
     ports:
       - "${EDGE_PORT:-8090}:80"
     volumes:
@@ -184,10 +205,7 @@ services:
       - ./edge/proxy-common.conf:/etc/nginx/proxy-common.conf:ro
       - ./spa/browser:/usr/share/nginx/html:ro
     depends_on:
-      monolith: {condition: service_healthy}
-      catalog-service: {condition: service_healthy}
-      basket-service: {condition: service_healthy}
-      ordering-service: {condition: service_healthy}
+      gateway-service: {condition: service_healthy}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/edge-health | grep -q ok"]
       interval: 5s

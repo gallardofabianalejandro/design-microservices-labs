@@ -288,5 +288,40 @@ d11.guia('Cada paso se puede repetir sin efecto doble: la clave que se manda a s
         'El punto de no retorno es el paso en que el pedido queda confirmado. Antes se deshace todo en orden inverso; despues solo se reintenta hasta terminar.',
         'Flecha llena: avance. Flechas de abajo: como se deshace. Probado solo en local.')
 
+v12=Page('Vista general 12 - microservicios E7'); v12.title('eShop - arquitectura general (unidad 4, etapa 7: todo el trafico de la API pasa por un gateway, solo local)')
+nav12=v12.card('googlechrome','#4285F4','Navegador','usuario final',40,420,230,80)
+v12.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,40,1430,1000,'group',True)
+edge12=v12.card('nginx','#009639','nginx :8090','sirve la SPA\nreenvia /api y /.well-known',340,420,320,100)
+gw12=v12.card('springboot','#6DB33F','gateway-service (nuevo)','valida el token, limita el checkout,\ncorta circuitos, rutea',740,400,340,120,border='#2e7d32')
+cat12=v12.card('springboot','#6DB33F','catalog-service','',1250,70,340,80)
+bas12=v12.card('springboot','#6DB33F','basket-service','',1250,230,340,80)
+ord12=v12.card('springboot','#6DB33F','ordering-service','saga con stock y payment',1250,420,340,100)
+idn12=v12.card('springboot','#6DB33F','identity (eshop-monolith)','login y JWKS',1250,830,340,80)
+sp12=v12.card('springboot','#6DB33F','stock-service y payment-service','solo los llama ordering',1250,640,340,100)
+v12.link(nav12,edge12,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v12.link(edge12,gw12,'/api/**',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v12.link(gw12,cat12,'products',exit='exitX=1;exitY=0.1;entryX=0;entryY=0.5;'); v12.link(gw12,bas12,'cart',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.5;'); v12.link(gw12,ord12,'orders',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v12.link(gw12,idn12,'auth',exit='exitX=1;exitY=0.9;entryX=0;entryY=0.5;')
+v12.link(ord12,sp12,'saga',exit='exitX=0.5;exitY=1;entryX=0.5;entryY=0;')
+v12.guia('Etapa 7: antes nginx conocia a cada servicio. Ahora conoce solo al gateway, y las reglas comunes viven ahi: token valido, limite por usuario y que pasa cuando un servicio cae.',
+        'Un servicio caido solo afecta su propia ruta: el gateway responde 503 en esa ruta y el resto sigue. Los servicios siguen validando el token por su cuenta.',
+        'Flecha llena: llamada HTTP. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d12=Page('Detalle E7'); d12.title('Que hace el gateway con cada peticion (etapa 7 de la unidad 4)')
+d12.box('gateway-service, en orden',40,40,1240,300,'group',True)
+g1=d12.box('<b>1. X-Request-Id</b>\nlo crea si falta',70,110,200,90,'app')
+g2=d12.box('<b>2. Token</b>\nvalido en /api/v1;\npublico en /api/auth',300,110,200,90,'app')
+g3=d12.box('<b>3. Limite</b>\nsolo POST /orders,\n30 por minuto por usuario',530,110,220,90,'app')
+g4=d12.box('<b>4. Circuito y timeout</b>\nuno por servicio',780,110,200,90,'app')
+g5=d12.box('<b>5. Ruta</b>\nal servicio + X-Upstream',1010,110,220,90,'infra')
+d12.link(g1,g2,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d12.link(g2,g3,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d12.link(g3,g4,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d12.link(g4,g5,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+d12.box('Respuestas propias del gateway (todas con detalle en problem+json)',40,390,1240,230,'group',True)
+r1=d12.box('<b>401</b>\ntoken ausente,\nvencido o ajeno',70,460,200,90,'ext')
+r2=d12.box('<b>429</b>\nmas de 30 pedidos por minuto;\nlleva Retry-After',300,460,240,90,'ext')
+r3=d12.box('<b>503</b>\nel servicio no responde o tarda;\nlleva Retry-After',570,460,260,90,'ext')
+d12.box('Una respuesta de error que el servicio da a proposito (por ejemplo 503 CATALOG_UNAVAILABLE del carrito) pasa tal cual y no abre el circuito: solo cuentan las fallas de conexion y los tiempos agotados.',870,440,370,130,'infra')
+d12.guia('El gateway no tiene logica de negocio: no cambia cuerpos ni junta respuestas. Eso es del BFF (etapa 8).',
+        'Los pasos van en orden: primero se identifica la peticion, luego el token, luego el limite, y recien despues se llama al servicio, con su propio circuito.',
+        'Flecha llena: orden de los pasos. Cajas de abajo: respuestas que genera el propio gateway. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10,v11,d11]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10,v11,d11,v12,d12]))+'</mxfile>',encoding='utf-8')

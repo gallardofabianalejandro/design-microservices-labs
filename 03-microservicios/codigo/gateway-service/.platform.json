@@ -1,0 +1,9 @@
+{
+  "artifactId": "gateway-service",
+  "groupId": "com.eshop",
+  "basePackage": "com.eshop.gateway",
+  "archetype": "com.nacionservicios.emv:microservice-hexagonal-archetype:2.15.1",
+  "bomVersion": "2.15.1",
+  "capabilities": "core,errors,observability,openapi,testing,jwt-resource",
+  "imageName": "gallardofabian/gateway-service"
+}

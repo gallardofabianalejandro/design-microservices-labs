@@ -1,5 +1,5 @@
-# Borde: un solo punto de entrada. Solo el listado del catalogo se desvia al servicio nuevo (strangler);
-# el resto de /api sigue en el monolito y la SPA se sirve desde aca. CATALOG_UPSTREAM=monolith vuelve atras sin tocar codigo.
+# Borde: un solo punto de entrada. La SPA se sirve desde aca y toda la API (/api, /.well-known) pasa por gateway-service,
+# que valida el token, limita, corta circuitos y rutea al servicio que corresponde. nginx ya no conoce a los servicios.
 resolver 127.0.0.11 valid=5s ipv6=off;
 
 map $http_x_request_id $request_correlation {
@@ -15,35 +15,11 @@ server {
         return 200 "ok";
     }
 
-    # Variable en proxy_pass: nginx resuelve el nombre al pedir, asi arranca aunque catalog-service este caido.
-    location = /api/v1/products {
-        set $catalog_host ${CATALOG_UPSTREAM};
-        proxy_pass http://$catalog_host:8080;
+    # Variable en proxy_pass: nginx resuelve el nombre al pedir, asi arranca aunque el gateway este caido.
+    location ~ ^/(api/|\.well-known/) {
+        set $gateway_host gateway-service;
+        proxy_pass http://$gateway_host:8080;
         include /etc/nginx/proxy-common.conf;
-        add_header X-Upstream $catalog_host always;
-    }
-
-    # El carrito vive en basket-service; el checkout (en el monolito) le habla directo por la red interna.
-    location /api/v1/cart {
-        set $basket_host basket-service;
-        proxy_pass http://$basket_host:8080;
-        include /etc/nginx/proxy-common.conf;
-        add_header X-Upstream basket-service always;
-    }
-
-    # Los pedidos viven en ordering-service; el checkout le pide el carrito a basket-service por la red interna.
-    location /api/v1/orders {
-        set $ordering_host ordering-service;
-        proxy_pass http://$ordering_host:8080;
-        include /etc/nginx/proxy-common.conf;
-        add_header X-Upstream ordering-service always;
-    }
-
-    location /api/ {
-        set $monolith_host monolith;
-        proxy_pass http://$monolith_host:8080;
-        include /etc/nginx/proxy-common.conf;
-        add_header X-Upstream monolith always;
     }
 
     # La SPA (en Render es un Static Site aparte): cualquier ruta del front cae en index.html.
