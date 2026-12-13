@@ -1,6 +1,6 @@
 # ADR-U4-003 — Validación del token con secreto HS256 compartido, con salida a RS256
 
-**Estado:** aceptada (etapa 1); revisión en E5.
+**Estado:** reemplazada por ADR-U4-009 (2026-12-13).
 
 **Contexto.** identity (en el monolito) emite access tokens HS256. catalog-service tiene que aceptarlos sin llamar a identity en cada petición.
 

@@ -112,7 +112,8 @@ management:
 app:
   catalog:
     jwt:
-      secret: ${JWT_SECRET}
+      secret: ${JWT_SECRET:}
+      jwks-uri: ${JWKS_URI:}
       issuer: ${JWT_ISSUER:ecosystem}
   infra:
     core:

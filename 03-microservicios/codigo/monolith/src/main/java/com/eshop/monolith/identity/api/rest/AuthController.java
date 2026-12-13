@@ -70,7 +70,8 @@ public class AuthController {
     public MeResponse me(Authentication authentication) {
         List<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .map(a -> a.startsWith("ROLE_") ? a.substring("ROLE_".length()) : a)
+                .filter(a -> a.startsWith("ROLE_"))
+                .map(a -> a.substring("ROLE_".length()))
                 .sorted()
                 .toList();
         return new MeResponse(authentication.getName(), roles);

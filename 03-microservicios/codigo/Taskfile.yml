@@ -30,11 +30,16 @@ tasks:
     dir: ../../01-monolito/codigo/frontend
     cmds:
       - '"{{.NODE_FRONT}}" node_modules/@angular/cli/bin/ng.js build --output-path ../../../03-microservicios/codigo/spa'
+  keys:
+    desc: Genera la clave de firma de identity en .env si falta
+    cmds:
+      - node tools/gen-signing-key.mjs
   up:
     desc: Levanta borde + monolito + catalog-service + basket-service + ordering-service (http://localhost:8090)
     cmds:
       - cmd: test -f .env || cp .env.example .env
         platform: linux/darwin
+      - node tools/gen-signing-key.mjs
       - docker compose up -d --wait
   rollback:
     desc: Vuelve al lab 1 completo (catalogo dentro del monolito). Borra los datos locales porque la migraciones V6 a V8 ya eliminaron los schemas catalog, basket y ordering

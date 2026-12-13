@@ -125,4 +125,21 @@ class AuthFlowIntegrationTest {
                         .header("X-Requested-With", "XMLHttpRequest"))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void jwks_whenPublished_thenHasOnlyThePublicKeyAndVerifiesIssuedTokens() throws Exception {
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(credentials("jwks-user", "s3cret-pass")));
+        var token = accessTokenOf(login("jwks-user", "s3cret-pass"));
+
+        var jwks = mockMvc.perform(get("/.well-known/jwks.json")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.keys[0].kty").value("RSA"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(jwks).doesNotContain("\"d\"").doesNotContain("\"p\"");
+        var signed = com.nimbusds.jwt.SignedJWT.parse(token);
+        var published = com.nimbusds.jose.jwk.JWKSet.parse(jwks).getKeyByKeyId(signed.getHeader().getKeyID());
+        assertThat(published).isNotNull();
+        assertThat(signed.verify(new com.nimbusds.jose.crypto.RSASSAVerifier(((com.nimbusds.jose.jwk.RSAKey) published).toRSAPublicKey()))).isTrue();
+        assertThat(signed.getHeader().getAlgorithm().getName()).isEqualTo("RS256");
+    }
 }

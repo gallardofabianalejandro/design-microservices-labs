@@ -94,6 +94,11 @@ management:
       show-details: when_authorized
 
 app:
+  auth:
+    signing-key:
+      private-pem: ${SIGNING_KEY:}
+      previous-public-pem: ${SIGNING_KEY_PREVIOUS_PUBLIC:}
+      required: true
   infra:
     errors:
       include-stack-trace: false

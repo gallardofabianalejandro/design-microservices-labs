@@ -15,15 +15,17 @@ class JwtTokenIssuerAdapter implements TokenIssuer {
 
     private final JwtTokenService tokens;
     private final JwtProperties properties;
+    private final RsaAccessTokens accessTokens;
 
-    JwtTokenIssuerAdapter(JwtTokenService tokens, JwtProperties properties) {
+    JwtTokenIssuerAdapter(JwtTokenService tokens, JwtProperties properties, RsaAccessTokens accessTokens) {
         this.tokens = tokens;
         this.properties = properties;
+        this.accessTokens = accessTokens;
     }
 
     @Override
     public String issueAccessToken(AppUser user) {
-        return tokens.issueAccessToken(user.username(), user.roles().stream().map(Role::name).sorted().toList());
+        return accessTokens.issue(user.username(), user.roles().stream().map(Role::name).sorted().toList());
     }
 
     @Override

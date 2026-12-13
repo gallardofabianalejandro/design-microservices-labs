@@ -18,6 +18,8 @@ import com.eshop.monolith.identity.domain.model.AuthTokens;
 import com.eshop.monolith.identity.domain.port.in.LoginUseCase;
 import com.eshop.monolith.identity.domain.port.in.RefreshTokenUseCase;
 import com.eshop.monolith.identity.infrastructure.config.JwtSecurityConfig;
+import com.eshop.monolith.identity.infrastructure.security.RsaAccessTokens;
+import com.eshop.monolith.identity.infrastructure.security.RsaSigningKeyConfig;
 import com.nacionservicios.emv.jwt.autoconfigure.JwtAutoConfiguration;
 import com.nacionservicios.emv.jwt.token.JwtTokenService;
 import jakarta.servlet.http.Cookie;
@@ -37,7 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.infra.jwt.secret=test-only-secret-test-only-secret-0123456789",
     "app.auth.secure-cookie=true"
 })
-@Import({JwtSecurityConfig.class})
+@Import({JwtSecurityConfig.class, RsaSigningKeyConfig.class, RsaAccessTokens.class})
 @ImportAutoConfiguration({JwtAutoConfiguration.class, ErrorHandlingAutoConfiguration.class})
 class AuthApiTest {
 
@@ -46,6 +48,9 @@ class AuthApiTest {
 
     @Autowired
     private JwtTokenService tokens;
+
+    @Autowired
+    private RsaAccessTokens accessTokens;
 
     @MockitoBean
     private LoginUseCase loginUseCase;
@@ -89,7 +94,7 @@ class AuthApiTest {
 
     @Test
     void me_whenAccessToken_thenReturnsUserAndRoles() throws Exception {
-        var token = tokens.issueAccessToken("ana", List.of("USER", "ADMIN"));
+        var token = accessTokens.issue("ana", List.of("USER", "ADMIN"));
 
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
