@@ -3,7 +3,6 @@ package com.eshop.ordering.infrastructure.basket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.eshop.ordering.domain.exception.CartChangedException;
 import com.eshop.ordering.domain.exception.CartUnavailableException;
 import com.eshop.ordering.domain.port.out.CartClient;
 import com.nacionservicios.emv.httpclient.autoconfigure.HttpClientAutoConfiguration;
@@ -33,12 +32,9 @@ class BasketHttpAdapterTest {
 
     private HttpServer server;
     private final AtomicInteger gets = new AtomicInteger();
-    private final AtomicInteger deletes = new AtomicInteger();
     private final AtomicReference<String> authorization = new AtomicReference<>();
-    private final AtomicReference<String> ifMatch = new AtomicReference<>();
     private final CountDownLatch release = new CountDownLatch(1);
     private volatile int getStatus = 200;
-    private volatile int deleteStatus = 204;
     private volatile boolean slowGet;
 
     @BeforeEach
@@ -58,9 +54,7 @@ class BasketHttpAdapterTest {
                     exchange.sendResponseHeaders(status, bytes.length);
                     exchange.getResponseBody().write(bytes);
                 } else {
-                    deletes.incrementAndGet();
-                    ifMatch.set(exchange.getRequestHeaders().getFirst("If-Match"));
-                    exchange.sendResponseHeaders(deleteStatus, -1);
+                    exchange.sendResponseHeaders(405, -1);
                 }
             } catch (Exception e) {
                 exchange.sendResponseHeaders(500, -1);
@@ -164,32 +158,6 @@ class BasketHttpAdapterTest {
             context.getBean(CartClient.class).current();
 
             assertThat(authorization).hasValue("Bearer user-token");
-        });
-    }
-
-    @Test
-    void clear_whenVersionMatches_thenSendsIfMatchWithTheVersion() {
-        runner().run(context -> {
-            context.getBean(CartClient.class).clear(4);
-
-            assertThat(ifMatch).hasValue("\"4\"");
-            assertThat(deletes).hasValue(1);
-        });
-    }
-
-    @Test
-    void clear_whenCartChangedMeanwhile_thenCartChangedException() {
-        deleteStatus = 412;
-        runner().run(context -> assertThatThrownBy(() -> context.getBean(CartClient.class).clear(4))
-                .isInstanceOf(CartChangedException.class));
-    }
-
-    @Test
-    void clear_whenBasketFails_thenUnavailableAndIsNotRetried() {
-        deleteStatus = 503;
-        runner().run(context -> {
-            assertThatThrownBy(() -> context.getBean(CartClient.class).clear(4)).isInstanceOf(CartUnavailableException.class);
-            assertThat(deletes).hasValue(1);
         });
     }
 }

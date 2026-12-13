@@ -66,6 +66,25 @@ services:
       retries: 40
       start_period: 20s
 
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      retries: 30
+      start_period: 20s
+
   basket-service:
     image: gallardofabian/basket-service:e4-local
     environment:
@@ -76,9 +95,11 @@ services:
       DB_USERNAME: basket_svc
       DB_PASSWORD: ${BASKET_DB_PASSWORD}
       JWKS_URI: http://monolith:8080/.well-known/jwks.json
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       CATALOG_URL: http://catalog-service:8080
     depends_on:
       postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
       interval: 5s
@@ -96,8 +117,10 @@ services:
       DB_PASSWORD: ${ORDERING_DB_PASSWORD}
       JWKS_URI: http://monolith:8080/.well-known/jwks.json
       BASKET_URL: http://basket-service:8080
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
       interval: 5s

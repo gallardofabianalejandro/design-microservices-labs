@@ -1,4 +1,4 @@
-// e2e de la etapa 3: el carrito vive en basket-service y el checkout (monolito) lo lee y lo vacia por HTTP. Requiere el stack levantado.
+// e2e de las etapas 3 y 6: ordering lee el carrito por HTTP y publica OrderPlaced (outbox + Kafka); basket lo vacia al consumirlo. Requiere el stack levantado.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -29,11 +29,12 @@ const addItem = async (productId, quantity = 1) => {
   });
 };
 const checkout = (key) => fetch(BASE + '/api/v1/orders', { method: 'POST', headers: { ...json, ...auth(), 'Idempotency-Key': key }, body: ADDRESS });
+const emptyCart = async () => (await (await cart()).json()).items.length === 0;
 const orders = async () => (await (await fetch(BASE + '/api/v1/orders', { headers: auth() })).json()).totalElements;
 
 before(async () => {
   await waitFor(async () => (await fetch(BASE + '/edge-health')).ok, 'el borde');
-  try { compose('start', 'basket-service', 'catalog-service'); } catch { /* ya estaban */ }
+  try { compose('start', 'basket-service', 'catalog-service', 'kafka'); } catch { /* ya estaban */ }
   const creds = JSON.stringify({ username: 'e2e3-' + Date.now(), password: 'clave-segura-123' });
   await fetch(BASE + '/api/auth/register', { method: 'POST', headers: json, body: creds });
   token = (await (await fetch(BASE + '/api/auth/login', { method: 'POST', headers: json, body: creds })).json()).accessToken;
@@ -41,7 +42,7 @@ before(async () => {
 });
 
 after(async () => {
-  try { compose('start', 'basket-service', 'catalog-service'); } catch { /* ya estaba levantado */ }
+  try { compose('start', 'basket-service', 'catalog-service', 'kafka'); } catch { /* ya estaba levantado */ }
   await waitFor(async () => (await cart()).status === 200, 'basket-service de vuelta');
 });
 
@@ -59,7 +60,7 @@ test('checkout: crea el pedido leyendo el carrito y lo vacia; reintento con la m
   assert.equal(first.status, 201);
   const order = await first.json();
   assert.equal(order.total, '39.98');
-  assert.equal((await (await cart()).json()).items.length, 0, 'el carrito quedo vacio');
+  await waitFor(emptyCart, 'el carrito vacio por el evento');
 
   const again = await checkout(key);
   assert.equal(again.status, 200);
@@ -88,7 +89,22 @@ test('basket-service caido: el checkout falla rapido con 503, no crea pedido y e
   const retried = await checkout(key);
   assert.equal(retried.status, 201);
   assert.equal(await orders(), before + 1);
-  assert.equal((await (await cart()).json()).items.length, 0);
+  await waitFor(emptyCart, 'el carrito vacio por el evento');
+});
+
+test('Kafka caido durante el checkout: el pedido se crea y el carrito se vacia cuando el broker vuelve', async () => {
+  assert.equal((await addItem(2, 1)).status, 200);
+  const before = await orders();
+  compose('stop', 'kafka');
+
+  const res = await checkout(randomUUID());
+  assert.equal(res.status, 201);
+  assert.equal(await orders(), before + 1);
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.equal(await emptyCart(), false, 'sin broker el carrito sigue lleno');
+
+  compose('start', 'kafka');
+  await waitFor(emptyCart, 'el carrito vacio al volver Kafka', 120);
 });
 
 test('aislamiento: con basket-service caido siguen el login y la lista de pedidos', async () => {

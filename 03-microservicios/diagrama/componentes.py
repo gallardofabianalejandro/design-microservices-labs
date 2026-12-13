@@ -214,5 +214,39 @@ d9.guia('Cada servicio decide solo si confia en un token, sin llamar a identity 
         'Desde 2.11.0 esto lo hace el starter (app.infra.security.mode=resource); los tres servicios borraron su copia a mano.',
         'Flecha llena: orden de los controles. Flecha punteada: lectura o falla. Probado solo en local.')
 
+v10=Page('Vista general 10 - microservicios E6'); v10.title('eShop - arquitectura general (unidad 4, etapa 6: ordering publica OrderPlaced por outbox a Kafka y basket vacia el carrito, solo local)')
+nav10=v10.card('googlechrome','#4285F4','Navegador','usuario final',40,380,230,80)
+v10.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,40,1430,860,'group',True)
+edge10=v10.card('nginx','#009639','Borde nginx :8090','sin cambios de rutas',340,350,340,140)
+cat10=v10.card('springboot','#6DB33F','catalog-service','sin cambios',900,70,340,90)
+bas10=v10.card('springboot','#6DB33F','basket-service','consume orders.placed.v1\nvacia el carrito si la version coincide',900,250,340,100,border='#2e7d32')
+ord10=v10.card('springboot','#6DB33F','ordering-service','guarda pedido + evento (outbox)\nen una sola transaccion',900,450,340,100,border='#2e7d32')
+mon10=v10.card('springboot','#6DB33F','identity (eshop-monolith)','sin cambios',900,690,340,90)
+kaf10=v10.card('apachekafka','#231F20','Kafka (KRaft)','topic orders.placed.v1\nclave = orderId',1400,350,300,110,border='#2e7d32')
+v10.link(nav10,edge10,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v10.link(edge10,cat10,'',exit='exitX=1;exitY=0.1;entryX=0;entryY=0.5;'); v10.link(edge10,bas10,'',exit='exitX=1;exitY=0.35;entryX=0;entryY=0.5;'); v10.link(edge10,ord10,'checkout',exit='exitX=1;exitY=0.65;entryX=0;entryY=0.5;'); v10.link(edge10,mon10,'login',exit='exitX=1;exitY=0.95;entryX=0;entryY=0.5;')
+v10.link(ord10,bas10,'lee el carrito (GET)',True,exit='exitX=0.5;exitY=0;entryX=0.5;entryY=1;')
+v10.link(ord10,kaf10,'OrderPlaced (relay)',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.8;')
+v10.link(kaf10,bas10,'consume',exit='exitX=0;exitY=0.2;entryX=1;entryY=0.5;')
+v10.guia('Etapa 6: antes ordering llamaba por HTTP a basket para vaciar el carrito; si basket estaba caido el pedido quedaba con el carrito lleno. Ahora ordering publica un evento y basket lo procesa cuando puede.',
+        'El pedido y el evento se guardan juntos en la base de ordering; un relay los pasa a Kafka. Si Kafka esta caido, el pedido se crea igual y el evento sale cuando vuelve.',
+        'Flecha llena: llamada o publicacion. Flecha punteada: lectura sin efectos. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d10=Page('Detalle E6'); d10.title('Como viaja OrderPlaced (etapa 6 de la unidad 4): outbox transaccional, relay, consumidor idempotente')
+d10.box('ordering-service',40,40,560,520,'group',True)
+a1=d10.box('<b>1. Checkout</b>\nlee el carrito y arma el pedido',70,90,500,70,'app')
+a2=d10.box('<b>2. Una transaccion</b>\nINSERT pedido + INSERT outbox_events\n(si falla, no sale ningun evento)',70,200,500,90,'infra')
+a3=d10.box('<b>3. Relay</b>\nlee lotes con FOR UPDATE SKIP LOCKED,\npublica y marca SENT; reintenta con espera creciente',70,330,500,100,'infra')
+d10.box('basket-service',700,40,560,520,'group',True)
+b1=d10.box('<b>4. Listener</b>\nclave = ce_id; si ya lo vio, lo descarta',730,90,500,70,'app')
+b2=d10.box('<b>5. clearCart(usuario, version)</b>\nsolo vacia si el carrito sigue en la version\nque se pidio',730,200,500,90,'app')
+b3=d10.box('<b>6. Error</b>\n4 reintentos; JSON invalido va directo\nal topic orders.placed.v1-dlq',730,330,500,90,'ext')
+kk=d10.box('<b>Kafka</b> orders.placed.v1\nCloudEvents: ce_id, ce_type, traceparent',500,610,300,70,'ext')
+d10.link(a1,a2,'',exit=down); d10.link(a2,a3,'',exit=down); d10.link(a3,kk,'publica',exit='exitX=0.5;exitY=1;entryX=0.2;entryY=0;')
+d10.link(kk,b1,'entrega\n(al menos una vez)',exit='exitX=0.8;exitY=0;entryX=0;entryY=0.5;'); d10.link(b1,b2,'',exit=down); d10.link(b2,b3,'falla',True,exit=down)
+d10.guia('El outbox evita el problema de escribir en la base y en el broker a la vez: solo se escribe en la base, y un proceso aparte lo publica. Puede publicar dos veces, por eso el consumidor deduplica por ce_id.',
+        'El id del evento sale del pedido (siempre el mismo), asi que un reintento del checkout no genera un evento distinto.',
+        'Flecha llena: orden de los pasos. Flecha punteada: camino de error. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10]))+'</mxfile>',encoding='utf-8')

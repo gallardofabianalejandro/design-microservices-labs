@@ -2,8 +2,6 @@ package com.eshop.ordering.infrastructure.basket;
 
 import java.math.BigDecimal;
 import java.util.List;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.service.annotation.DeleteExchange;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
 
@@ -13,9 +11,6 @@ interface BasketApi {
 
     @GetExchange
     CartPayload get();
-
-    @DeleteExchange
-    void clear(@RequestHeader("If-Match") String ifMatch);
 
     record CartPayload(List<LinePayload> items, long version) {
     }

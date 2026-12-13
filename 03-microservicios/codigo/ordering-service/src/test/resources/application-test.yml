@@ -4,6 +4,9 @@ spring:
       enabled: false
 app:
   infra:
+    kafka:
+      outbox:
+        enabled: false
     security:
       mode: resource
       resource:

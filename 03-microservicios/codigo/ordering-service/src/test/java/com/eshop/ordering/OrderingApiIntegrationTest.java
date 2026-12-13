@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,16 +40,23 @@ class OrderingApiIntegrationTest {
 
     private final RestClient client;
     private final FakeCartConfig.FakeCarts carts;
+    private final JdbcTemplate jdbc;
 
     @Autowired
-    OrderingApiIntegrationTest(@LocalServerPort int port, FakeCartConfig.FakeCarts carts) {
+    OrderingApiIntegrationTest(@LocalServerPort int port, FakeCartConfig.FakeCarts carts, JdbcTemplate jdbc) {
         this.client = RestClient.builder().baseUrl("http://localhost:" + port).build();
         this.carts = carts;
+        this.jdbc = jdbc;
     }
 
     @AfterEach
     void cartServiceBackUp() {
         carts.down(false);
+    }
+
+    private int orderPlacedEvents(String user) {
+        return jdbc.queryForObject("select count(*) from outbox_events where event_type = 'com.eshop.ordering.order.placed.v1' and payload like ?",
+                Integer.class, "%\"userName\":\"" + user + "\"%");
     }
 
     private static String token(String secret, String issuer, Instant expires, String user) {
@@ -100,7 +108,7 @@ class OrderingApiIntegrationTest {
     }
 
     @Test
-    void checkout_whenRetriedWithSameKey_thenSameOrderAndCartCleared() {
+    void checkout_whenRetriedWithSameKey_thenSameOrderAndExactlyOneEventInTheOutbox() {
         var user = newUser();
         carts.put(user, 1, 2);
         var key = UUID.randomUUID().toString();
@@ -108,12 +116,13 @@ class OrderingApiIntegrationTest {
         var first = checkout(user, key, ADDRESS);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(first.getBody()).contains("\"total\":\"39.98\"").contains("PLACED");
-        assertThat(carts.isEmpty(user)).isTrue();
+        assertThat(orderPlacedEvents(user)).isEqualTo(1);
 
         var again = checkout(user, key, ADDRESS);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(again.getHeaders().getFirst("Idempotency-Replayed")).isEqualTo("true");
         assertThat(again.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(orderPlacedEvents(user)).as("el reintento no publica otro evento").isEqualTo(1);
         assertThat(checkout(user, key, OTHER_ADDRESS).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(call(HttpMethod.GET, "/api/v1/orders", valid(user), null, null).getBody()).contains("\"totalElements\":1");
     }
