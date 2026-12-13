@@ -3,9 +3,12 @@ spring:
     compose:
       enabled: false
 app:
+  infra:
+    security:
+      mode: resource
+      resource:
+        secret: test-only-secret-test-only-secret-0123456789
+        audience: ""
   web:
     username: test
     password: test
-  resource:
-    jwt:
-      secret: test-only-secret-test-only-secret-0123456789

@@ -8,7 +8,7 @@ Hasta E4 los cuatro procesos compartían un secreto HS256: cualquiera que lo con
 ## 2. Alcance
 - identity (el monolito de `03`) firma el access token con RS256 y publica la clave pública en `/.well-known/jwks.json`.
 - catalog, basket y ordering validan con ese JWKS; ya no necesitan ningún secreto. El refresh token sigue HS256 y es interno de identity.
-- Fuera de alcance: modo `resource` del starter de seguridad (ecosistema 2.11.0) que reemplaza los tres decoders a mano.
+- Despues (mismo dia): los tres decoders a mano se reemplazaron por el modo `resource` del starter `security` 2.11.0; el puente HS256 desaparece de los servicios.
 
 ## 3. Diseño
 | Pieza | Decisión |
@@ -32,5 +32,5 @@ Hasta E4 los cuatro procesos compartían un secreto HS256: cualquiera que lo con
 ## 5. Qué mejora y qué todavía no
 | Mejora | Todavía no |
 |---|---|
-| Solo identity puede emitir tokens | Los tres decoders siguen copiados (2.11.0) |
+| Solo identity puede emitir tokens | ~~Los tres decoders copiados~~ (resuelto: los servicios usan el modo `resource` del starter 2.11.0) |
 | Rotación sin reiniciar servicios | La clave se guarda en una variable de entorno, no en un gestor de secretos |

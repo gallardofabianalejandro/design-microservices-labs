@@ -100,7 +100,6 @@ class ArchitectureTest {
         Taikai.builder()
                 .namespace("com.eshop.catalog")
                 // HttpSecurity.build() declara throws Exception: no se puede evitar en la config de seguridad.
-                .excludeClasses("com.eshop.catalog.infrastructure.config.SecurityConfig")
                 .java(java -> java.noUsageOfDeprecatedAPIs()
                         .methodsShouldNotDeclareGenericExceptions()
                         .utilityClassesShouldBeFinalAndHavePrivateConstructor()
