@@ -192,6 +192,20 @@ class StockGrpcServiceTest {
     }
 
     @Test
+    void reserveStock_whenRequestIsExactlyAtTheLimits_thenAccepted() {
+        when(reserve.reserve(any())).thenAnswer(i -> new ReserveOutcome.Created(reserved(i.getArgument(0))));
+        var atLimit = ReserveStockRequest.newBuilder().setOrderId(order.toString());
+        for (int i = 1; i <= 100; i++) {
+            atLimit.addLines(ReservationLine.newBuilder().setProductId(i).setQuantity(100_000));
+        }
+
+        var response = withKey("k").reserveStock(atLimit.build());
+
+        assertThat(response.getStatus()).isEqualTo(ReservationStatus.RESERVATION_STATUS_RESERVED);
+        verify(reserve).reserve(any());
+    }
+
+    @Test
     void releaseAndCommit_whenValid_thenCallTheSameInputPorts() {
         stub.releaseStock(ReleaseStockRequest.newBuilder().setOrderId(order.toString()).build());
         stub.commitStock(CommitStockRequest.newBuilder().setOrderId(order.toString()).build());
