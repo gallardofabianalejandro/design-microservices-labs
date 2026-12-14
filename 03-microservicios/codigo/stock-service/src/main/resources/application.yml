@@ -6,6 +6,11 @@ spring:
   threads:
     virtual:
       enabled: true
+  grpc:
+    server:
+      # GRPC_ENABLED=false deja el servicio solo con REST
+      enabled: ${GRPC_ENABLED:true}
+      port: ${GRPC_PORT:9090}
   docker:
     compose:
       enabled: false
@@ -119,6 +124,14 @@ app:
     errors:
       enabled: true
       include-stack-trace: false
+    grpc:
+      enabled: ${GRPC_ENABLED:true}
+      errors:
+        domain: stock-service
+      auth:
+        # Mismo JwtDecoder que REST; el servicio exige el scope internal
+        required-scopes:
+          "[stock.v1.StockService]": internal
 
 ---
 server:

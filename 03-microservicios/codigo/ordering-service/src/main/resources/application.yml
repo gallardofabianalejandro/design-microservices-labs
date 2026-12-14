@@ -128,6 +128,10 @@ resilience4j:
           - com.eshop.ordering.domain.exception.CartUnavailableException
 
 app:
+  clients:
+    stock:
+      # rest | grpc: elige el transporte hacia stock-service (exactamente un StockClient activo)
+      transport: ${STOCK_TRANSPORT:rest}
   ordering:
     basket:
       url: ${BASKET_URL:http://localhost:8082}
@@ -138,6 +142,13 @@ app:
     service-auth:
       secret: ${SERVICE_AUTH_SECRET:${app.infra.security.resource.secret:}}
   infra:
+    grpc:
+      client:
+        channels:
+          stock:
+            address: ${STOCK_GRPC_ADDRESS:stock-service:9090}
+            plaintext: true
+            deadline: 2s
     security:
       mode: resource
       resource:

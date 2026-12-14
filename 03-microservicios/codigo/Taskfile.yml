@@ -20,6 +20,14 @@ tasks:
         dir: gateway-service
       - cmd: mvn -B -ntp verify
         dir: monolith
+  proto:
+    desc: Verifica que el contrato stock.proto sea identico en stock-service y ordering-service (se copia, no hay jar compartido)
+    cmds:
+      - diff stock-service/src/main/proto/stock/v1/stock.proto ordering-service/src/main/proto/stock/v1/stock.proto
+  e2e-grpc:
+    desc: e2e del checkout con ordering hablando gRPC con stock (con el stack levantado; al final restaura transport rest)
+    cmds:
+      - node --test --test-concurrency=1 e2e/grpc.test.mjs
   images:
     desc: Imagenes locales (Jib, sin push) de catalog-service, basket-service y del monolito sin catalogo ni carrito
     cmds:

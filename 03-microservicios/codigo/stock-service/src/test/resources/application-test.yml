@@ -1,4 +1,9 @@
 spring:
+  grpc:
+    server:
+      port: 0
+      inprocess:
+        name: stock-test
   docker:
     compose:
       enabled: false

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -75,8 +76,10 @@ public class FakeServicesConfig {
         }
     }
 
+    /** test.fake-stock=false deja el StockClient real (por ejemplo el gRPC contra FakeGrpcStockServer). */
     @Bean
     @Primary
+    @ConditionalOnProperty(name = "test.fake-stock", havingValue = "true", matchIfMissing = true)
     FakeStock fakeStock() {
         return new FakeStock();
     }

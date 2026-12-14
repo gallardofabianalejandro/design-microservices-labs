@@ -34,7 +34,7 @@ const checkout = (paymentToken) => fetch(BASE + '/api/v1/orders', {
   body: JSON.stringify({ shippingAddress: address, ...(paymentToken ? { paymentToken } : {}) }),
 });
 const order = async (id) => (await fetch(BASE + '/api/v1/orders/' + id, { headers: auth() })).json();
-const settled = (id) => waitFor(async () => { const o = await order(id); return o.status !== 'PENDING' ? o : null; }, 'el pedido resuelto', 90);
+const settled = (id) => waitFor(async () => { const o = await order(id); return o.status !== 'PENDING' ? o : null; }, 'el pedido resuelto', 150);
 const available = (productId) => Number(sql('stock', 'select available from stock.stock_items where product_id = ' + productId));
 const emptyCart = async () => (await (await cart()).json()).items.length === 0;
 

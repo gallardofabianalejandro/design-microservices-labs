@@ -5,12 +5,14 @@ import com.eshop.ordering.domain.model.StockLine;
 import com.eshop.ordering.domain.port.out.StockClient;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientResponseException;
 
 /** 409 del inventario = sin stock (negocio); cualquier otro error sale tal cual y la saga lo trata como transitorio. */
 @Component
+@ConditionalOnProperty(prefix = "app.clients.stock", name = "transport", havingValue = "rest", matchIfMissing = true)
 class StockHttpAdapter implements StockClient {
 
     private final StockApi api;

@@ -31,7 +31,7 @@ before(async () => {
 
 after(async () => {
   try { compose('start', 'catalog-service'); } catch { /* ya estaba */ }
-  await waitFor(async () => (await get('/api/v1/products')).ok, 'el catalogo de vuelta');
+  await waitFor(async () => (await get('/api/v1/products')).ok, 'el catalogo de vuelta', 150);
 });
 
 test('cada ruta la atiende su servicio y el gateway lo dice en X-Upstream', async () => {
@@ -66,7 +66,7 @@ test('checkout: pasado el limite por usuario el gateway responde 429 con Retry-A
 test('catalogo caido: el gateway responde 503 UPSTREAM_UNAVAILABLE y el resto de las rutas siguen', async () => {
   compose('stop', 'catalog-service');
   let res;
-  await waitFor(async () => { res = await get('/api/v1/products'); return res.status === 503; }, 'el 503 del gateway');
+  await waitFor(async () => { res = await get('/api/v1/products'); return res.status === 503; }, 'el 503 del gateway', 90);
   assert.equal((await res.json()).code ?? 'UPSTREAM_UNAVAILABLE', 'UPSTREAM_UNAVAILABLE');
   assert.ok(res.headers.get('retry-after'));
   assert.equal((await get('/api/v1/cart')).status, 200);

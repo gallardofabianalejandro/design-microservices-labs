@@ -120,6 +120,9 @@ services:
       JWKS_URI: http://monolith:8080/.well-known/jwks.json
       BASKET_URL: http://basket-service:8080
       STOCK_URL: http://stock-service:8080
+      # rest (default) | grpc: transporte hacia stock-service. Con grpc: STOCK_TRANSPORT=grpc docker compose up -d --no-deps ordering-service
+      STOCK_TRANSPORT: ${STOCK_TRANSPORT:-rest}
+      STOCK_GRPC_ADDRESS: stock-service:9090
       PAYMENT_URL: http://payment-service:8080
       SERVICE_AUTH_SECRET: ${JWT_SECRET:?}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -146,6 +149,11 @@ services:
       DB_USERNAME: stock_svc
       DB_PASSWORD: ${STOCK_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?}
+      GRPC_ENABLED: "true"
+      GRPC_PORT: "9090"
+    # gRPC solo en la red interna de compose: sin ports, no se publica al host ni al borde.
+    expose:
+      - "9090"
     depends_on:
       postgres: {condition: service_healthy}
     healthcheck:

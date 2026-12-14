@@ -39,6 +39,10 @@ jobs:
         if: steps.secret.outputs.ok == 'true'
         working-directory: 03-microservicios/codigo/basket-service
         run: mvn -B -ntp verify
+      - name: Contrato gRPC stock.proto identico en stock y ordering
+        if: steps.secret.outputs.ok == 'true'
+        working-directory: 03-microservicios/codigo
+        run: diff stock-service/src/main/proto/stock/v1/stock.proto ordering-service/src/main/proto/stock/v1/stock.proto
       - name: Tests y cobertura de ordering-service
         if: steps.secret.outputs.ok == 'true'
         working-directory: 03-microservicios/codigo/ordering-service
