@@ -45,7 +45,7 @@ jobs:
         run: |
           for s in catalog-service basket-service ordering-service stock-service payment-service gateway-service bff-service monolith; do
             img=$s; [ "$s" = monolith ] && img=eshop-monolith
-            (cd $s && mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/$img:e4-local)
+            (cd $s && mvn -B -ntp -DskipTests compile jib:dockerBuild -Dimage=gallardofabian/$img:e4-local)
           done
       - name: Levantar el stack
         if: steps.secret.outputs.ok == 'true'
