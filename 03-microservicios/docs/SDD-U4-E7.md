@@ -18,6 +18,7 @@ nginx tenia una regla por servicio y ninguna politica comun: un token invalido l
 | /api/v1/cart/** | basket | basket-service |
 | /api/v1/orders/** | ordering | ordering-service |
 | /api/auth/**, /.well-known/** | identity (monolito) | identity |
+| POST/GET /graphql (JWT, sin limite por usuario, timeout `BFF_TIMEOUT` 8s; /graphiql no se expone) | bff (`BFF_URL`) | bff-service |
 
 ## 4. Reglas
 Sin token o vencido en /api/v1/**: 401 problem+json del gateway. En rutas publicas se ignora el Authorization. POST /orders: 30 por minuto por usuario, luego 429 con Retry-After. Servicio caido o lento: 503 UPSTREAM_UNAVAILABLE en esa ruta, el resto sigue. Las respuestas 5xx que un servicio da a proposito pasan tal cual y no abren el circuito.

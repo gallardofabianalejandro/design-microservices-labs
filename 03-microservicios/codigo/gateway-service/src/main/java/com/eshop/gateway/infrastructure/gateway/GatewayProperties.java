@@ -11,6 +11,8 @@ public record GatewayProperties(
         @DefaultValue("http://basket-service:8080") String basketUrl,
         @DefaultValue("http://ordering-service:8080") String orderingUrl,
         @DefaultValue("http://monolith:8080") String identityUrl,
+        @DefaultValue("http://bff-service:8080") String bffUrl,
+        @DefaultValue("8s") Duration bffTimeout,
         @DefaultValue CheckoutRateLimit checkoutRateLimit,
         @DefaultValue Resilience resilience) {
 

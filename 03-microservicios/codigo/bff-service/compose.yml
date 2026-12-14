@@ -1,0 +1,10 @@
+# Dependencias locales segun las capacidades elegidas. `task local-up` o simplemente `task run`.
+services:
+  lgtm:
+    # Opcional: solo con `task obs_up` (profile observability). Grafana en http://localhost:3000 (admin/admin)
+    profiles: ["observability"]
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "3000:3000"
+      - "4317:4317"
+      - "4318:4318"

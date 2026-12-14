@@ -1,4 +1,4 @@
-# Borde: un solo punto de entrada. La SPA se sirve desde aca y toda la API (/api, /.well-known) pasa por gateway-service,
+# Borde: un solo punto de entrada. La SPA se sirve desde aca y toda la API (/api, /graphql, /.well-known) pasa por gateway-service,
 # que valida el token, limita, corta circuitos y rutea al servicio que corresponde. nginx ya no conoce a los servicios.
 resolver 127.0.0.11 valid=5s ipv6=off;
 
@@ -16,7 +16,7 @@ server {
     }
 
     # Variable en proxy_pass: nginx resuelve el nombre al pedir, asi arranca aunque el gateway este caido.
-    location ~ ^/(api/|\.well-known/) {
+    location ~ ^/(api/|\.well-known/|graphql) {
         set $gateway_host gateway-service;
         proxy_pass http://$gateway_host:8080;
         include /etc/nginx/proxy-common.conf;

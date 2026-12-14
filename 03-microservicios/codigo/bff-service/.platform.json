@@ -1,0 +1,9 @@
+{
+  "artifactId": "bff-service",
+  "groupId": "com.eshop",
+  "basePackage": "com.eshop.bff",
+  "archetype": "com.nacionservicios.emv:microservice-hexagonal-archetype:2.17.0",
+  "bomVersion": "2.17.0",
+  "capabilities": "core,errors,observability,openapi,testing,jwt-resource,graphql",
+  "imageName": "gallardofabian/bff-service"
+}

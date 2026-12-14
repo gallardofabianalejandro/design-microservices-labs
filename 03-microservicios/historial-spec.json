@@ -63,7 +63,7 @@
           [
             "8",
             "BFF, aggregator, GraphQL, gRPC (cuando haya un cliente que lo pida)",
-            "Pendiente"
+            "Hecha"
           ]
         ]
       },
@@ -1021,6 +1021,40 @@
       "heading": "Verificación de la etapa 7",
       "paragraphs": [
         "Tests: gateway-service 34 (rutas, 401, rutas públicas, límite por usuario, circuito y tiempo máximo, 5xx de negocio que pasa sin abrir el circuito, X-Request-Id sin duplicar). e2e en serie contra el compose: 27 pasan, 1 saltado; Playwright 14/14. El e2e encontró tres defectos que los tests del gateway no veían (el circuito contaba los 503 intencionales del carrito, las rutas públicas validaban un Bearer vencido y X-Request-Id salía duplicado); se corrigieron con test rojo primero. También se subió a 8 los intentos de la saga para aguantar un servicio caído más tiempo."
+      ]
+    },
+    {
+      "heading": "Etapa 8: BFF con GraphQL y gRPC por configuración",
+      "page_break": true,
+      "paragraphs": [
+        "Qué cambió: la pantalla puede pedir por GraphQL solo lo que muestra. bff-service junta catálogo, carrito y pedidos en una consulta (por ejemplo el carrito con el producto de cada línea), degrada por campo (si catalog cae, el producto queda en null con un error UPSTREAM_UNAVAILABLE y el resto responde) y reenvía el token del usuario. Escribir sigue siendo REST. El gateway lo expone en /graphql con el mismo token y circuito.",
+        "Entre ordering y stock la llamada puede ir por REST o por gRPC con una variable (app.clients.stock.transport); el dominio no cambia y el resultado de la saga es el mismo. Medido con k6 (45 s, 8 usuarios): mediana de confirmación del pedido 1,0 s con REST y 0,72 s con gRPC; el tiempo lo domina el sondeo de la saga, así que REST sigue por defecto.",
+        "Ecosistema 2.17.0: starter graphql nuevo, starter grpc ampliado (token, errores, cliente con deadline y reintento), tabla única de errores para REST, GraphQL y gRPC, y capacidades graphql, grpc y saga en el archetype. Detalle en SDD-U4-E8 y ADR-U4-013."
+      ]
+    },
+    {
+      "heading": "Vista general de la etapa 8",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-13-u4e8.png",
+        "width_mm": 175,
+        "caption": "El BFF une las lecturas en GraphQL; ordering llama a stock por REST o gRPC"
+      }
+    },
+    {
+      "heading": "Detalle de la etapa 8",
+      "page_break": true,
+      "image": {
+        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e8.png",
+        "width_mm": 175,
+        "caption": "Consulta GraphQL del carrito y transporte elegible hacia stock"
+      }
+    },
+    {
+      "heading": "Verificación de la etapa 8",
+      "paragraphs": [
+        "Tests: bff-service 66 (contrato del esquema, token reenviado, una sola pasada por producto, degradación por campo, límites de consulta, introspección apagada en producción), gateway 40, stock-service 77 con servidor gRPC, ordering 69 con la saga completa por REST y por gRPC. Las pruebas gRPC de stock se escribieron después del código: se compensó con 7 mutantes, dos sobrevivían y se agregó el test de límites exactos.",
+        "e2e en serie contra el compose con todas las etapas y Playwright por el borde. Se decidió no migrar la idempotencia del checkout al ejecutor del ecosistema: el pedido evoluciona con la saga y el replay devolvería una foto vieja."
       ]
     },
     {

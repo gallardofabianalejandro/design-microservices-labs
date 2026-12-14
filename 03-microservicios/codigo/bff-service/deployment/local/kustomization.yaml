@@ -1,0 +1,8 @@
+# Overlay solo para minikube (no usar en ningun otro ambiente): la base con ajustes de desarrollo y, si el servicio
+# tiene base de datos, Postgres como pod y secretos de desarrollo falsos.
+resources:
+  - ../base
+
+patches:
+  - path: configmap-patch.yaml
+  - path: deployment-patch.yaml

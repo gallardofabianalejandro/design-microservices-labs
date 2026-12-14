@@ -1,0 +1,98 @@
+package com.eshop.bff.application.usecase;
+
+import com.eshop.bff.domain.exception.InvalidQueryArgumentException;
+import com.eshop.bff.domain.exception.UpstreamUnavailableException;
+import com.eshop.bff.domain.model.Paged;
+import com.eshop.bff.domain.model.Product;
+import com.eshop.bff.domain.model.ProductResult;
+import com.eshop.bff.domain.model.UserCredentials;
+import com.eshop.bff.domain.port.in.CatalogQueries;
+import com.eshop.bff.domain.port.out.CatalogClient;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
+
+/**
+ * Catalog no tiene consulta por ids: los productos se piden uno a uno en hilos virtuales, con un semaforo que
+ * limita las llamadas simultaneas, y cada id distinto se pide una sola vez.
+ */
+public class CatalogQueriesService implements CatalogQueries {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final CatalogClient catalog;
+    private final int maxConcurrency;
+
+    public CatalogQueriesService(CatalogClient catalog, int maxConcurrency) {
+        if (maxConcurrency < 1) {
+            throw new IllegalArgumentException("maxConcurrency debe ser al menos 1");
+        }
+        this.catalog = catalog;
+        this.maxConcurrency = maxConcurrency;
+    }
+
+    @Override
+    public Paged<Product> products(int page, int size, UserCredentials credentials) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidQueryArgumentException("page debe ser >= 0 y size entre 1 y " + MAX_PAGE_SIZE);
+        }
+        return catalog.list(page, size, credentials);
+    }
+
+    @Override
+    public Optional<Product> product(String id, UserCredentials credentials) {
+        return catalog.find(parseId(id), credentials);
+    }
+
+    @Override
+    public Map<Long, ProductResult> productsByIds(Collection<Long> ids, UserCredentials credentials) {
+        var distinct = new LinkedHashSet<>(ids);
+        var permits = new Semaphore(maxConcurrency);
+        var results = new LinkedHashMap<Long, ProductResult>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = new LinkedHashMap<Long, Future<ProductResult>>();
+            for (Long id : distinct) {
+                pending.put(id, executor.submit(() -> resolve(id, credentials, permits)));
+            }
+            pending.forEach((id, future) -> results.put(id, await(future)));
+        }
+        return results;
+    }
+
+    private ProductResult resolve(long id, UserCredentials credentials, Semaphore permits) throws InterruptedException {
+        permits.acquire();
+        try {
+            return catalog.find(id, credentials)
+                    .<ProductResult>map(ProductResult.Found::new)
+                    .orElseGet(ProductResult.Missing::new);
+        } catch (UpstreamUnavailableException e) {
+            return new ProductResult.Unavailable();
+        } finally {
+            permits.release();
+        }
+    }
+
+    private static ProductResult await(Future<ProductResult> future) {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ProductResult.Unavailable();
+        } catch (java.util.concurrent.ExecutionException e) {
+            return new ProductResult.Unavailable();
+        }
+    }
+
+    private static long parseId(String id) {
+        try {
+            return Long.parseLong(id);
+        } catch (NumberFormatException e) {
+            throw new InvalidQueryArgumentException("El id del producto debe ser numerico");
+        }
+    }
+}

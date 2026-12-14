@@ -27,6 +27,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 @EnableConfigurationProperties(GatewayProperties.class)
 class GatewayRoutesConfig {
 
+    private static final String BFF_CIRCUIT = "bff";
+
     @Bean
     RouterFunction<ServerResponse> gatewayRoutes(GatewayProperties properties, CircuitBreakerFactory<?, ?> breakers) {
         var limit = properties.checkoutRateLimit();
@@ -42,7 +44,9 @@ class GatewayRoutesConfig {
                 .and(route("ordering", path("/api/v1/orders/**"), "ordering-service",
                         properties.orderingUrl(), "ordering", retryAfter, breakers))
                 .and(route("identity", path("/api/auth/**").or(path("/.well-known/**")), "identity",
-                        properties.identityUrl(), "identity", retryAfter, breakers));
+                        properties.identityUrl(), "identity", retryAfter, breakers))
+                .and(route("bff", path("/graphql"), "bff-service",
+                        properties.bffUrl(), BFF_CIRCUIT, retryAfter, breakers));
     }
 
     @Bean
@@ -55,10 +59,15 @@ class GatewayRoutesConfig {
                 .waitDurationInOpenState(resilience.waitInOpenState())
                 .build();
         var timeLimiter = TimeLimiterConfig.custom().timeoutDuration(resilience.timeout()).build();
-        return factory -> factory.configureDefault(id -> new Resilience4JConfigBuilder(id)
-                .circuitBreakerConfig(circuit)
-                .timeLimiterConfig(timeLimiter)
-                .build());
+        var bffTimeLimiter = TimeLimiterConfig.custom().timeoutDuration(properties.bffTimeout()).build();
+        return factory -> {
+            factory.configureDefault(id -> new Resilience4JConfigBuilder(id)
+                    .circuitBreakerConfig(circuit)
+                    .timeLimiterConfig(timeLimiter)
+                    .build());
+            factory.configure(
+                    builder -> builder.circuitBreakerConfig(circuit).timeLimiterConfig(bffTimeLimiter), BFF_CIRCUIT);
+        };
     }
 
     @SafeVarargs

@@ -13,7 +13,7 @@ spring:
   http:
     clients:
       connect-timeout: ${UPSTREAM_CONNECT_TIMEOUT:2s}
-      read-timeout: ${UPSTREAM_TIMEOUT:5s}
+      read-timeout: ${UPSTREAM_READ_TIMEOUT:10s}
 
 server:
   port: ${PORT:8080}
@@ -93,6 +93,8 @@ app:
     basket-url: ${BASKET_URL:http://basket-service:8080}
     ordering-url: ${ORDERING_URL:http://ordering-service:8080}
     identity-url: ${IDENTITY_URL:http://monolith:8080}
+    bff-url: ${BFF_URL:http://bff-service:8080}
+    bff-timeout: ${BFF_TIMEOUT:8s}
     checkout-rate-limit:
       capacity: ${CHECKOUT_RATE_LIMIT_CAPACITY:30}
       period: ${CHECKOUT_RATE_LIMIT_PERIOD:1m}

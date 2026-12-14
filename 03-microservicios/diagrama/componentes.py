@@ -323,5 +323,44 @@ d12.guia('El gateway no tiene logica de negocio: no cambia cuerpos ni junta resp
         'Los pasos van en orden: primero se identifica la peticion, luego el token, luego el limite, y recien despues se llama al servicio, con su propio circuito.',
         'Flecha llena: orden de los pasos. Cajas de abajo: respuestas que genera el propio gateway. Probado solo en local.')
 
+v13=Page('Vista general 13 - microservicios E8'); v13.title('eShop - arquitectura general (unidad 4, etapa 8: BFF con GraphQL y gRPC entre stock y ordering, solo local)')
+nav13=v13.card('googlechrome','#4285F4','Navegador','usuario final',40,420,230,80)
+v13.box('Docker Compose local (proyecto eshop-micro) - Render no cambia',310,40,1430,1060,'group',True)
+edge13=v13.card('nginx','#009639','nginx :8090','SPA, /api, /graphql, /.well-known',340,420,320,100)
+gw13=v13.card('springboot','#6DB33F','gateway-service','token, limite, circuitos, rutas',740,400,340,120)
+bff13=v13.card('springboot','#6DB33F','bff-service (nuevo)','GraphQL de lectura; lee de catalog,\nbasket y ordering por REST',740,720,340,120,border='#E10098')
+cat13=v13.card('springboot','#6DB33F','catalog-service','',1250,70,340,80)
+bas13=v13.card('springboot','#6DB33F','basket-service','',1250,230,340,80)
+ord13=v13.card('springboot','#6DB33F','ordering-service','saga; stock por REST o gRPC',1250,420,340,100)
+stk13=v13.card('springboot','#6DB33F','stock-service','REST y gRPC (nuevo)',1250,640,340,100)
+pay13=v13.card('springboot','#6DB33F','payment-service','solo REST (lo llama ordering)',1250,800,340,80)
+idn13=v13.card('springboot','#6DB33F','identity (eshop-monolith)','login y JWKS',1250,940,340,80)
+v13.link(nav13,edge13,'HTTP',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v13.link(edge13,gw13,'/api  /graphql',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+v13.link(gw13,cat13,'products',exit='exitX=1;exitY=0.1;entryX=0;entryY=0.5;'); v13.link(gw13,bas13,'cart',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.5;'); v13.link(gw13,ord13,'orders',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); v13.link(gw13,idn13,'auth',exit='exitX=1;exitY=0.9;entryX=0;entryY=0.5;')
+v13.link(gw13,bff13,'/graphql',exit='exitX=0.5;exitY=1;entryX=0.5;entryY=0;')
+v13.link(ord13,stk13,'REST o gRPC',exit='exitX=0.5;exitY=1;entryX=0.5;entryY=0;')
+v13.guia('Etapa 8: la pantalla pide por GraphQL solo lo que muestra (por ejemplo el carrito con el producto de cada linea) y el BFF junta catalogo, carrito y pedidos. Escribir sigue siendo REST.',
+        'Entre ordering y stock la llamada puede ir por REST o por gRPC con una sola configuracion (app.clients.stock.transport); el resultado de la saga es el mismo.',
+        'Flecha llena: llamada. Probado solo en local (compose); Render sigue con el monolito del lab 1.')
+
+d13=Page('Detalle E8'); d13.title('Etapa 8: consulta GraphQL del carrito y transporte elegible hacia stock')
+d13.box('Una consulta GraphQL de carrito con producto',40,40,1240,300,'group',True)
+q1=d13.box('<b>1. Gateway</b>\nvalida el token y pasa /graphql al BFF',70,110,220,90,'app')
+q2=d13.box('<b>2. BFF</b>\npide el carrito a basket',320,110,220,90,'app')
+q3=d13.box('<b>3. BFF</b>\npide cada producto distinto a catalog\nen paralelo, sin repetir',570,110,260,90,'app')
+q4=d13.box('<b>4. Respuesta</b>\nsolo los campos pedidos',860,110,200,90,'infra')
+d13.box('Si catalog falla: el producto queda en null con un error UPSTREAM_UNAVAILABLE y el resto de la respuesta sigue',1090,90,170,130,'ext')
+d13.link(q1,q2,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d13.link(q2,q3,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;'); d13.link(q3,q4,'',exit='exitX=1;exitY=0.5;entryX=0;entryY=0.5;')
+d13.box('Transporte de ordering hacia stock, por configuracion',40,390,1240,260,'group',True)
+t1=d13.box('<b>Puerto de salida</b>\nStockClient (el dominio no cambia)',70,460,260,90,'app')
+t2=d13.box('<b>app.clients.stock.transport=rest</b>\nadaptador HTTP (por defecto)',400,430,300,70,'infra')
+t3=d13.box('<b>app.clients.stock.transport=grpc</b>\nadaptador gRPC, mismo token,\ndeadline de 2 s',400,520,300,90,'infra')
+d13.link(t1,t2,'',exit='exitX=1;exitY=0.3;entryX=0;entryY=0.5;'); d13.link(t1,t3,'',exit='exitX=1;exitY=0.7;entryX=0;entryY=0.5;')
+d13.box('Medido con k6 (45 s, 8 usuarios, unos 105 pedidos): mediana de confirmacion 1,0 s con REST y 0,72 s con gRPC; el tiempo lo domina el sondeo de la saga, no el transporte',760,430,480,170,'ext')
+d13.guia('Arriba: el BFF une los datos de varios servicios en una sola consulta y degrada por campo. Abajo: cambiar de REST a gRPC es una variable de entorno, no codigo.',
+        'La diferencia medida entre REST y gRPC es chica; por eso REST sigue como valor por defecto y gRPC queda disponible.',
+        'Flecha llena: orden de los pasos o eleccion de adaptador. Probado solo en local.')
+
 out=pathlib.Path(sys.argv[1])
-out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10,v11,d11,v12,d12]))+'</mxfile>',encoding='utf-8')
+out.write_text('<mxfile>'+''.join(p.xml(i) for i,p in enumerate([v5,d5,v6,d6,v7,d7,v8,d8,v9,d9,v10,d10,v11,d11,v12,d12,v13,d13]))+'</mxfile>',encoding='utf-8')

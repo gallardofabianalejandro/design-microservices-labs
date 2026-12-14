@@ -1,0 +1,61 @@
+"Contrato de lectura del BFF. Montos como texto decimal (igual que REST) para no perder precision."
+type Query {
+    products(page: Int = 0, size: Int = 20): ProductPage!
+    product(id: ID!): Product
+    cart: Cart
+    "Primera pagina de pedidos del usuario; lines y rejectionReason solo vienen con order(id)."
+    orders: [Order!]
+    order(id: ID!): Order
+}
+
+type Product {
+    id: ID!
+    name: String!
+    description: String
+    price: String!
+    currency: String!
+    imageUrl: String
+}
+
+type ProductPage {
+    content: [Product!]!
+    page: Int!
+    size: Int!
+    totalElements: Int!
+    totalPages: Int!
+}
+
+type Cart {
+    items: [CartItem!]!
+    total: String!
+    currency: String!
+    version: Int!
+}
+
+type CartItem {
+    productId: ID!
+    name: String!
+    unitPrice: String!
+    quantity: Int!
+    subtotal: String!
+    "Null si catalog no responde (con error UPSTREAM_UNAVAILABLE) o el producto ya no existe."
+    product: Product
+}
+
+type Order {
+    id: ID!
+    status: String!
+    rejectionReason: String
+    total: String!
+    currency: String!
+    createdAt: String!
+    lines: [OrderLine!]
+}
+
+type OrderLine {
+    productId: ID!
+    name: String!
+    unitPrice: String!
+    quantity: Int!
+    subtotal: String!
+}

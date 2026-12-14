@@ -1,0 +1,20 @@
+# Pedidos de la API. Si el servicio tiene login (jwt-auth), correr antes "Login" en auth.http.
+
+### Salud del servicio
+GET {{baseUrl}}/actuator/health
+
+> {%
+  client.test("el servicio esta UP", function () {
+    client.assert(response.body.status === "UP", "estado: " + response.body.status);
+  });
+%}
+
+### Documentacion de la API (OpenAPI en JSON)
+GET {{baseUrl}}/v3/api-docs
+
+### Carrito con producto resuelto por linea (requiere token)
+POST {{baseUrl}}/graphql
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{"query": "{ cart { total items { productId quantity product { name price } } } }"}

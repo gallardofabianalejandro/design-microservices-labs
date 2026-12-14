@@ -16,7 +16,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Valida el JWT en /api/v1/** (decoder del starter: JWKS o secreto) y deja publicos auth, JWKS y health.
+ * Valida el JWT en /api/v1/** y /graphql (decoder del starter: JWKS o secreto) y deja publicos auth, JWKS y health.
  * El Authorization se reenvia intacto; todo lo demas queda denegado.
  */
 @Configuration(proxyBeanMethods = false)
@@ -42,7 +42,7 @@ class GatewaySecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS.toArray(String[]::new))
                         .permitAll()
-                        .requestMatchers("/api/v1/**")
+                        .requestMatchers("/api/v1/**", "/graphql")
                         .authenticated()
                         .anyRequest()
                         .denyAll())
