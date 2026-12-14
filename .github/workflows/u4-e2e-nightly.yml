@@ -37,14 +37,15 @@ jobs:
         if: steps.secret.outputs.ok == 'true'
         working-directory: 01-monolito/codigo/frontend
         run: |
-          npm ci
+          # El lock del lab 1 no coincide con el npm de Linux (@emnapi): se instala sin lock y no se toca 01-monolito.
+          npm install --no-package-lock --no-audit --no-fund
           node node_modules/@angular/cli/bin/ng.js build --output-path ../../../03-microservicios/codigo/spa
       - name: Imagenes locales (Jib)
         if: steps.secret.outputs.ok == 'true'
         run: |
           for s in catalog-service basket-service ordering-service stock-service payment-service gateway-service bff-service monolith; do
             img=$s; [ "$s" = monolith ] && img=eshop-monolith
-            (cd $s && mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/$img:e4-local)
+            (cd $s && mvn -B -ntp -DskipTests compile jib:dockerBuild -Dimage=gallardofabian/$img:e4-local)
           done
       - name: Levantar el stack
         if: steps.secret.outputs.ok == 'true'
