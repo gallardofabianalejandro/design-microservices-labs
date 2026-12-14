@@ -1,0 +1,13 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+app:
+  web:
+    username: test
+    password: test
+  infra:
+    security:
+      resource:
+        secret: test-only-secret-test-only-secret-0123456789
+        audience: ""

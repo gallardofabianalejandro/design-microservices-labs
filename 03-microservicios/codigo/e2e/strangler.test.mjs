@@ -31,7 +31,7 @@ before(async () => {
 // Deja el stack como lo encontro aunque un test falle.
 after(async () => {
   try { compose('start', 'catalog-service'); } catch { /* ya estaba levantado */ }
-  await waitFor(async () => (await products()).ok, 'el catalogo de vuelta');
+  await waitFor(async () => (await products()).ok, 'el catalogo de vuelta', 150);
 });
 
 test('strangler: el listado lo sirve catalog-service', async () => {

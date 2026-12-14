@@ -43,7 +43,7 @@ before(async () => {
 
 after(async () => {
   try { compose('start', 'basket-service', 'catalog-service', 'kafka'); } catch { /* ya estaba levantado */ }
-  await waitFor(async () => (await cart()).status === 200, 'basket-service de vuelta');
+  await waitFor(async () => (await cart()).status === 200, 'basket-service de vuelta', 150);
 });
 
 test('el carrito lo atiende basket-service por el borde', async () => {
@@ -85,7 +85,7 @@ test('basket-service caido: el checkout falla rapido con 503, no crea pedido y e
   assert.equal(await orders(), before, 'no se creo ningun pedido');
 
   compose('start', 'basket-service');
-  await waitFor(async () => (await cart()).status === 200, 'basket-service de vuelta');
+  await waitFor(async () => (await cart()).status === 200, 'basket-service de vuelta', 150);
   const retried = await checkout(key);
   assert.equal(retried.status, 201);
   assert.equal(await orders(), before + 1);

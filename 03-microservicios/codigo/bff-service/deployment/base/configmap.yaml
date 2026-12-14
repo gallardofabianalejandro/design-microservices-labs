@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bff-service-config
+data:
+  SPRING_PROFILES_ACTIVE: production
+  TRACING_ENABLED: "true"
+  TRACES_EXPORT_URL: http://CHANGE_ME:4318/v1/traces
+  METRICS_EXPORT_URL: http://CHANGE_ME:4318/v1/metrics
+  LOGS_EXPORT_URL: http://CHANGE_ME:4318/v1/logs
+  CATALOG_URL: http://catalog-service:8080
+  BASKET_URL: http://basket-service:8080
+  ORDERING_URL: http://ordering-service:8080

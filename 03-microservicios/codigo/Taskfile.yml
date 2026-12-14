@@ -4,7 +4,7 @@ vars:
   NODE_FRONT: '{{default "node" .NODE_FRONT}}'
 tasks:
   verify:
-    desc: Tests + cobertura de catalog, basket, ordering, stock, payment, gateway y del monolito (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
+    desc: Tests + cobertura de catalog, basket, ordering, stock, payment, gateway, bff y del monolito (cada servicio usa su propio .mvn/settings.xml, por eso se corre dentro de el)
     cmds:
       - cmd: mvn -B -ntp verify
         dir: catalog-service
@@ -19,7 +19,17 @@ tasks:
       - cmd: mvn -B -ntp verify
         dir: gateway-service
       - cmd: mvn -B -ntp verify
+        dir: bff-service
+      - cmd: mvn -B -ntp verify
         dir: monolith
+  proto:
+    desc: Verifica que el contrato stock.proto sea identico en stock-service y ordering-service (se copia, no hay jar compartido)
+    cmds:
+      - diff stock-service/src/main/proto/stock/v1/stock.proto ordering-service/src/main/proto/stock/v1/stock.proto
+  e2e-grpc:
+    desc: e2e del checkout con ordering hablando gRPC con stock (con el stack levantado; al final restaura transport rest)
+    cmds:
+      - node --test --test-concurrency=1 e2e/grpc.test.mjs
   images:
     desc: Imagenes locales (Jib, sin push) de catalog-service, basket-service y del monolito sin catalogo ni carrito
     cmds:
@@ -35,6 +45,8 @@ tasks:
         dir: payment-service
       - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/gateway-service:e4-local
         dir: gateway-service
+      - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/bff-service:e4-local
+        dir: bff-service
       - cmd: mvn -B -ntp -DskipTests jib:dockerBuild -Dimage=gallardofabian/eshop-monolith:e4-local
         dir: monolith
   spa:
@@ -47,7 +59,7 @@ tasks:
     cmds:
       - node tools/gen-signing-key.mjs
   up:
-    desc: Levanta borde + monolito + catalog-service + basket-service + ordering-service + stock-service + payment-service + gateway-service (http://localhost:8090)
+    desc: Levanta borde + monolito + catalog-service + basket-service + ordering-service + stock-service + payment-service + gateway-service + bff-service (http://localhost:8090)
     cmds:
       - cmd: test -f .env || cp .env.example .env
         platform: linux/darwin
@@ -59,9 +71,10 @@ tasks:
       - docker compose down -v
       - MONOLITH_IMAGE=gallardofabian/eshop-monolith:u1-final CATALOG_UPSTREAM=monolith docker compose up -d --wait
   e2e:
-    desc: e2e de las etapas 1 a 4 con el stack levantado (la traza se omite si Grafana no esta arriba)
+    desc: e2e de todas las etapas con el stack levantado (la traza se omite si Grafana no esta arriba)
     cmds:
-      - node --test --test-concurrency=1 e2e/strangler.test.mjs e2e/cart-catalog.test.mjs e2e/checkout.test.mjs
+      - cmd: node --test --test-concurrency=1
+        dir: e2e
   load:
     desc: k6 contra el borde (K6_SCRIPT=catalogo.js o carrito.js)
     cmds:

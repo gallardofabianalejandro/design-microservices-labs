@@ -39,7 +39,7 @@ public class ServiceTokenInterceptor implements ClientHttpRequestInterceptor {
         return execution.execute(request, body);
     }
 
-    String token() {
+    public String token() {
         var now = clock.instant();
         var claims = JwtClaimsSet.builder()
                 .issuer(props.issuer())

@@ -4,6 +4,10 @@ Etapa 6b (pagos y stock): el checkout es una saga orquestada por ordering con **
 
 Etapa 7 (API gateway): **gateway-service** valida el token, limita el checkout por usuario, corta circuitos por servicio y rutea; nginx solo sirve la SPA y le reenvía `/api` y `/.well-known`. Ver `docs/SDD-U4-E7.md` y ADR-U4-012. Volver el catálogo al monolito: `CATALOG_UPSTREAM=monolith`.
 
+Etapa 8 (BFF y gRPC): **bff-service** expone GraphQL de lectura en `/graphql` (catalogo, carrito con producto, pedidos) por el gateway; **stock-service** suma gRPC y ordering elige REST o gRPC con `STOCK_TRANSPORT` (por defecto `rest`). Ver `docs/SDD-U4-E8.md` y ADR-U4-013. Carga: `K6_SCRIPT=checkout.js task load`.
+
+Etapa 8 (gRPC interno, ecosistema 2.17.0): **stock-service** suma un servidor gRPC (`stock.v1.StockService`: `ReserveStock`, `ReleaseStock`, `CommitStock`, puerto 9090 solo en la red interna) que llama a los mismos casos de uso que REST. **ordering-service** elige el transporte hacia stock con `app.clients.stock.transport=rest|grpc` (variable `STOCK_TRANSPORT`, por defecto `rest`; destino `STOCK_GRPC_ADDRESS`, por defecto `stock-service:9090`, deadline 2 s). Mismo JWT de servicio (scope `internal`) en la metadata `authorization`, `idempotency-key` en `ReserveStock`, y `RESOURCE_EXHAUSTED` + `ErrorInfo.reason=OUT_OF_STOCK` se traduce a la misma `OutOfStockException` que el 409 de REST. `GRPC_ENABLED=false` deja stock-service solo con REST. El contrato `src/main/proto/stock/v1/stock.proto` se copia en los dos servicios (sin jar compartido) y `task proto` (y la CI) verifica que sean identicos. Activar gRPC: `STOCK_TRANSPORT=grpc docker compose up -d --no-deps ordering-service`; volver: sin la variable. Prueba: `task e2e-grpc`. Ver `docs/SDD-U4-E8.md` y ADR-U4-013.
+
 ```
 cp .env.example .env
 task spa && task images && task up     # http://localhost:8090

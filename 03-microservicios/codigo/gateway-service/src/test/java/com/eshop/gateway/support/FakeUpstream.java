@@ -12,7 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class FakeUpstream implements AutoCloseable {
 
     /** Lo que llego al upstream: metodo, URI completa y headers (nombres en minuscula). */
-    public record Received(String method, String uri, Map<String, String> headers) { }
+    public record Received(String method, String uri, Map<String, String> headers, String body) { }
 
     private final String name;
     private final HttpServer server;
@@ -31,8 +31,8 @@ public final class FakeUpstream implements AutoCloseable {
         server.createContext("/", exchange -> {
             var headers = new java.util.HashMap<String, String>();
             exchange.getRequestHeaders().forEach((k, v) -> headers.put(k.toLowerCase(java.util.Locale.ROOT), v.get(0)));
-            received.add(new Received(exchange.getRequestMethod(), exchange.getRequestURI().toString(), headers));
-            exchange.getRequestBody().readAllBytes();
+            var requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            received.add(new Received(exchange.getRequestMethod(), exchange.getRequestURI().toString(), headers, requestBody));
             if (delayMillis > 0) {
                 try {
                     Thread.sleep(delayMillis);
