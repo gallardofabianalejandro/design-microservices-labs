@@ -7,7 +7,9 @@ import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.api.response.PageResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import com.eshop.catalog.domain.port.in.GetProductsByIdsUseCase;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,9 +27,20 @@ public class ProductController {
     private final ListProductsUseCase listProducts;
     private final GetProductUseCase getProduct;
 
-    public ProductController(ListProductsUseCase listProducts, GetProductUseCase getProduct) {
+    private final GetProductsByIdsUseCase getProductsByIds;
+
+    public ProductController(ListProductsUseCase listProducts, GetProductUseCase getProduct,
+            GetProductsByIdsUseCase getProductsByIds) {
         this.listProducts = listProducts;
         this.getProduct = getProduct;
+        this.getProductsByIds = getProductsByIds;
+    }
+
+    /** Hasta 100 productos en una sola llamada y una sola consulta SQL: evita pedirlos de a uno (N+1). */
+    @GetMapping("/by-ids")
+    public ResponseEntity<List<ProductResponse>> byIds(@RequestParam List<Long> ids) {
+        var body = getProductsByIds.getProducts(ids).stream().map(ProductResponse::from).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate()).body(body);
     }
 
     @GetMapping

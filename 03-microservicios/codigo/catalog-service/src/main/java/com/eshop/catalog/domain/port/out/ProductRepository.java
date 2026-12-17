@@ -11,4 +11,7 @@ public interface ProductRepository {
     Paged<Product> findAll(int page, int size);
 
     Optional<Product> findById(long id);
+
+    /** Una sola consulta para todos los ids; los inexistentes no aparecen. */
+    java.util.List<Product> findByIds(java.util.Collection<Long> ids);
 }

@@ -109,8 +109,7 @@ class BffQueriesIntegrationTest extends BffIntegrationSupport {
     @Test
     void cart_whenBasketResponds_thenItemsAreReturnedWithProductResolved() {
         BASKET.route("/api/v1/cart", 200, cartJson(1, 2));
-        CATALOG.route("/api/v1/products/1", 200, productJson(1));
-        CATALOG.route("/api/v1/products/2", 200, productJson(2));
+        CATALOG.route("/api/v1/products/by-ids", 200, "[" + productJson(1) + "," + productJson(2) + "]");
 
         var response = graphql(client, validToken("ana"),
                 "{ cart { total currency version items { productId quantity unitPrice subtotal product { id name imageUrl } } } }");
@@ -134,32 +133,29 @@ class BffQueriesIntegrationTest extends BffIntegrationSupport {
     }
 
     @Test
-    void cart_whenFiveItems_thenEachProductIsRequestedOnceAndConcurrencyIsBounded() {
+    void cart_whenFiveItems_thenCatalogReceivesASingleByIdsCall() {
         BASKET.route("/api/v1/cart", 200, cartJson(1, 2, 3, 4, 5));
-        for (long id = 1; id <= 5; id++) {
-            CATALOG.route("/api/v1/products/" + id, 200, productJson(id));
-        }
-        CATALOG.delayingMillis(120);
+        CATALOG.route("/api/v1/products/by-ids", 200, "[" + productJson(1) + "," + productJson(2) + "," + productJson(3) + "," + productJson(4) + "," + productJson(5) + "]");
 
         var response = graphql(client, validToken("ana"), "{ cart { items { product { id } } } }");
 
         assertThat(response.getBody()).doesNotContain("errors");
         assertThat(BASKET.received()).hasSize(1);
-        assertThat(CATALOG.received()).hasSize(5);
-        assertThat(CATALOG.received().stream().map(r -> r.path()).distinct()).hasSize(5);
-        assertThat(CATALOG.maxInFlight()).isBetween(2, 2);
+        assertThat(CATALOG.received()).hasSize(1);
+        assertThat(CATALOG.received().getFirst().uri()).isEqualTo("/api/v1/products/by-ids?ids=1%2C2%2C3%2C4%2C5");
     }
 
     @Test
     void cart_whenSameProductInTwoLines_thenCatalogReceivesItOnce() {
         BASKET.route("/api/v1/cart", 200, cartJson(3, 3));
-        CATALOG.route("/api/v1/products/3", 200, productJson(3));
+        CATALOG.route("/api/v1/products/by-ids", 200, "[" + productJson(3) + "]");
 
         var response = graphql(client, validToken("ana"), "{ cart { items { product { id } } } }");
 
         assertThat(JsonPath.parse(response.getBody()).<List<String>>read("$.data.cart.items[*].product.id"))
                 .containsExactly("3", "3");
         assertThat(CATALOG.received()).hasSize(1);
+        assertThat(CATALOG.received().getFirst().uri()).isEqualTo("/api/v1/products/by-ids?ids=3");
     }
 
     @Test
@@ -180,11 +176,9 @@ class BffQueriesIntegrationTest extends BffIntegrationSupport {
     }
 
     @Test
-    void cart_whenOnlyOneProductFails_thenOthersResolve() {
+    void cart_whenCatalogOmitsAProduct_thenThatLineHasNullProductAndNoError() {
         BASKET.route("/api/v1/cart", 200, cartJson(1, 2, 3));
-        CATALOG.route("/api/v1/products/1", 200, productJson(1));
-        CATALOG.route("/api/v1/products/2", 500, "{}");
-        CATALOG.route("/api/v1/products/3", 200, productJson(3));
+        CATALOG.route("/api/v1/products/by-ids", 200, "[" + productJson(1) + "," + productJson(3) + "]");
 
         var response = graphql(client, validToken("ana"), "{ cart { items { product { id } } } }");
 
@@ -192,13 +186,13 @@ class BffQueriesIntegrationTest extends BffIntegrationSupport {
         assertThat(json.<String>read("$.data.cart.items[0].product.id")).isEqualTo("1");
         assertThat(json.<Object>read("$.data.cart.items[1].product")).isNull();
         assertThat(json.<String>read("$.data.cart.items[2].product.id")).isEqualTo("3");
-        assertThat(json.<List<Object>>read("$.errors")).hasSize(1);
+        assertThat(response.getBody()).doesNotContain("errors");
     }
 
     @Test
     void cart_whenCatalogIsSlowerThanTimeout_thenProductNullAndUpstreamUnavailable() {
         BASKET.route("/api/v1/cart", 200, cartJson(1));
-        CATALOG.route("/api/v1/products/1", 200, productJson(1)).delayingMillis(1500);
+        CATALOG.route("/api/v1/products/by-ids", 200, "[" + productJson(1) + "]").delayingMillis(1500);
 
         var response = graphql(client, validToken("ana"), "{ cart { items { product { id } } } }");
 
@@ -281,7 +275,7 @@ class BffQueriesIntegrationTest extends BffIntegrationSupport {
     void graphql_whenQueryRunsWithToken_thenSameAuthorizationIsForwardedToEveryUpstream() {
         var token = validToken("ana");
         BASKET.route("/api/v1/cart", 200, cartJson(1, 2, 3));
-        CATALOG.fallback(r -> new com.eshop.bff.support.FakeUpstream.Reply(200, productJson(1)));
+        CATALOG.route("/api/v1/products/by-ids", 200, "[" + productJson(1) + "," + productJson(2) + "," + productJson(3) + "]");
         ORDERING.route("/api/v1/orders", 200, ORDERS_PAGE_JSON);
         CATALOG.route("/api/v1/products", 200, "{\"content\":[],\"page\":0,\"size\":20,\"totalElements\":0,\"totalPages\":0}");
 
@@ -291,8 +285,8 @@ class BffQueriesIntegrationTest extends BffIntegrationSupport {
                 assertThat(r.headers()).containsEntry("authorization", "Bearer " + token));
         assertThat(ORDERING.received()).isNotEmpty().allSatisfy(r ->
                 assertThat(r.headers()).containsEntry("authorization", "Bearer " + token));
-        // 1 listado + 3 productos pedidos desde hilos virtuales: todos con el token del usuario
-        assertThat(CATALOG.received()).hasSize(4).allSatisfy(r ->
+        // 1 listado + 1 llamada por ids desde un hilo virtual: las dos con el token del usuario
+        assertThat(CATALOG.received()).hasSize(2).allSatisfy(r ->
                 assertThat(r.headers()).containsEntry("authorization", "Bearer " + token));
     }
 }

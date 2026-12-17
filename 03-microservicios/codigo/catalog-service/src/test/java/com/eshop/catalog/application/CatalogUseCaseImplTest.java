@@ -41,6 +41,22 @@ class CatalogUseCaseImplTest {
     }
 
     @Test
+    void getProducts_whenSomeIdsAreMissing_thenReturnsOnlyTheExistingOnesWithASingleRepositoryCall() {
+        var lantern = new Product(8L, "Camping Lantern", "desc", new BigDecimal("19.99"), "p8.png");
+        when(repository.findByIds(List.of(8L, 99L))).thenReturn(List.of(lantern));
+
+        assertThat(useCase.getProducts(List.of(8L, 99L, 8L))).containsExactly(lantern);
+        verify(repository).findByIds(List.of(8L, 99L));
+    }
+
+    @Test
+    void getProducts_whenMoreThanTheLimit_thenRejects() {
+        var tooMany = java.util.stream.LongStream.rangeClosed(1, 101).boxed().toList();
+
+        assertThatThrownBy(() -> useCase.getProducts(tooMany)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void getProduct_whenItDoesNotExist_thenThrowsNotFound() {
         when(repository.findById(99L)).thenReturn(Optional.empty());
 

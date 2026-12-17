@@ -29,7 +29,7 @@ class CatalogQueriesServiceTest {
 
     /** Catalogo falso: ids pares existen, 13 falla, el resto no existe; registra pedidos y concurrencia. */
     private static final class FakeCatalog implements CatalogClient {
-        final List<Long> requested = new CopyOnWriteArrayList<>();
+        final List<List<Long>> calls = new CopyOnWriteArrayList<>();
         final Set<String> tokens = ConcurrentHashMap.newKeySet();
         final AtomicInteger inFlight = new AtomicInteger();
         final AtomicInteger peak = new AtomicInteger();
@@ -41,7 +41,12 @@ class CatalogQueriesServiceTest {
 
         @Override
         public Optional<Product> find(long id, UserCredentials credentials) {
-            requested.add(id);
+            return id % 2 == 0 ? Optional.of(product(id)) : Optional.empty();
+        }
+
+        @Override
+        public List<Product> findByIds(java.util.Collection<Long> ids, UserCredentials credentials) {
+            calls.add(List.copyOf(ids));
             tokens.add(credentials.authorization());
             peak.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
             try {
@@ -51,22 +56,29 @@ class CatalogQueriesServiceTest {
             } finally {
                 inFlight.decrementAndGet();
             }
-            if (id == 13) {
+            if (ids.contains(13L)) {
                 throw new UpstreamUnavailableException("catalog", new RuntimeException("boom"));
             }
-            return id % 2 == 0 ? Optional.of(product(id)) : Optional.empty();
+            return ids.stream().filter(id -> id % 2 == 0).map(CatalogQueriesServiceTest::product).toList();
         }
     }
 
     @Test
-    void productsByIds_whenMixedOutcomes_thenEachIdGetsItsOwnResult() {
-        var service = new CatalogQueriesService(new FakeCatalog(), 4);
-
-        var results = service.productsByIds(List.of(2L, 3L, 13L), CREDENTIALS);
+    void productsByIds_whenMixedOutcomes_thenFoundAndMissingFromOneCall() {
+        var catalog = new FakeCatalog();
+        var results = new CatalogQueriesService(catalog, 4).productsByIds(List.of(2L, 3L, 4L), CREDENTIALS);
 
         assertThat(results.get(2L)).isInstanceOf(ProductResult.Found.class);
         assertThat(results.get(3L)).isInstanceOf(ProductResult.Missing.class);
-        assertThat(results.get(13L)).isInstanceOf(ProductResult.Unavailable.class);
+        assertThat(results.get(4L)).isInstanceOf(ProductResult.Found.class);
+        assertThat(catalog.calls).as("una sola llamada a catalog").hasSize(1);
+    }
+
+    @Test
+    void productsByIds_whenCatalogFailsForTheBatch_thenEveryIdOfThatBatchIsUnavailable() {
+        var results = new CatalogQueriesService(new FakeCatalog(), 4).productsByIds(List.of(2L, 13L), CREDENTIALS);
+
+        assertThat(results.values()).allSatisfy(r -> assertThat(r).isInstanceOf(ProductResult.Unavailable.class));
     }
 
     @Test
@@ -75,16 +87,19 @@ class CatalogQueriesServiceTest {
 
         new CatalogQueriesService(catalog, 4).productsByIds(List.of(2L, 2L, 4L, 4L, 2L), CREDENTIALS);
 
-        assertThat(catalog.requested).containsExactlyInAnyOrder(2L, 4L);
+        assertThat(catalog.calls).containsExactly(List.of(2L, 4L));
     }
 
     @Test
-    void productsByIds_whenManyIds_thenConcurrencyNeverExceedsLimitAndTokenIsPassedToEveryCall() {
+    void productsByIds_whenMoreThanOneBatch_thenSplitsIn100AndConcurrencyNeverExceedsLimit() {
         var catalog = new FakeCatalog();
+        var ids = java.util.stream.LongStream.rangeClosed(1, 250).filter(i -> i != 13).boxed().toList();
 
-        new CatalogQueriesService(catalog, 3).productsByIds(List.of(2L, 4L, 6L, 8L, 10L, 12L, 14L), CREDENTIALS);
+        var results = new CatalogQueriesService(catalog, 2).productsByIds(ids, CREDENTIALS);
 
-        assertThat(catalog.peak.get()).isBetween(2, 3);
+        assertThat(results).hasSize(249);
+        assertThat(catalog.calls).hasSize(3).allSatisfy(c -> assertThat(c.size()).isLessThanOrEqualTo(100));
+        assertThat(catalog.peak.get()).isBetween(1, 2);
         assertThat(catalog.tokens).containsExactly("Bearer t");
     }
 
@@ -93,7 +108,7 @@ class CatalogQueriesServiceTest {
         var catalog = new FakeCatalog();
 
         assertThat(new CatalogQueriesService(catalog, 2).productsByIds(List.of(), CREDENTIALS)).isEmpty();
-        assertThat(catalog.requested).isEmpty();
+        assertThat(catalog.calls).isEmpty();
     }
 
     @Test

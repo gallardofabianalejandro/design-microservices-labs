@@ -40,6 +40,9 @@ class ProductControllerTest {
     @MockitoBean
     private GetProductUseCase getProduct;
 
+    @MockitoBean
+    private com.eshop.catalog.domain.port.in.GetProductsByIdsUseCase getProductsByIds;
+
     @Autowired
     ProductControllerTest(MockMvc mvc) {
         this.mvc = mvc;
@@ -105,5 +108,27 @@ class ProductControllerTest {
         mvc.perform(get("/api/v1/products/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("PRODUCT_NOT_FOUND"));
+    }
+
+    @Test
+    void byIds_whenIdsGiven_thenReturnsThemInOneCall() throws Exception {
+        var lantern = new Product(8L, "Camping Lantern", "d", new BigDecimal("19.99"), "product8.png");
+        when(getProductsByIds.getProducts(List.of(8L, 99L))).thenReturn(List.of(lantern));
+
+        mvc.perform(get("/api/v1/products/by-ids").param("ids", "8,99"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(8))
+                .andExpect(jsonPath("$[0].price").value("19.99"))
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void byIds_whenIdsAreNotNumbers_thenUnprocessable() throws Exception {
+        mvc.perform(get("/api/v1/products/by-ids").param("ids", "8,abc")).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void byIds_whenIdsMissing_thenBadRequest() throws Exception {
+        mvc.perform(get("/api/v1/products/by-ids")).andExpect(status().isBadRequest());
     }
 }

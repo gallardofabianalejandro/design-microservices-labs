@@ -73,6 +73,26 @@ class GatewayGraphqlIntegrationTest {
     }
 
     @Test
+    void orderDetail_whenValidToken_thenGoesToBffAndNotToOrdering() {
+        var token = validToken("ana");
+
+        var response = call(client, HttpMethod.GET, "/api/v1/orders/0b0e6c1e-5f6e-4a43-9a3e-1c1f3f0b9a11/detail", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst("X-Upstream")).isEqualTo("bff-service");
+        assertThat(BFF.last().uri()).isEqualTo("/api/v1/orders/0b0e6c1e-5f6e-4a43-9a3e-1c1f3f0b9a11/detail");
+        assertThat(BFF.last().headers()).containsEntry("authorization", "Bearer " + token);
+    }
+
+    @Test
+    void orderDetail_whenNoToken_thenUnauthorizedAndNothingReachesBff() {
+        var response = call(client, HttpMethod.GET, "/api/v1/orders/0b0e6c1e-5f6e-4a43-9a3e-1c1f3f0b9a11/detail", null);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(BFF.received()).isEmpty();
+    }
+
+    @Test
     void graphql_whenGet_thenProxiedToBff() {
         var response = call(client, HttpMethod.GET, "/graphql?query=products", validToken("ana"));
 

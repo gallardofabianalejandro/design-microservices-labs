@@ -41,6 +41,8 @@ class GatewayRoutesConfig {
                         properties.catalogUrl(), "catalog", retryAfter, breakers))
                 .and(route("basket", path("/api/v1/cart/**"), "basket-service",
                         properties.basketUrl(), "basket", retryAfter, breakers))
+                .and(route("bff-order-detail", path("/api/v1/orders/*/detail"), "bff-service",
+                        properties.bffUrl(), BFF_CIRCUIT, retryAfter, breakers))
                 .and(route("ordering", path("/api/v1/orders/**"), "ordering-service",
                         properties.orderingUrl(), "ordering", retryAfter, breakers))
                 .and(route("identity", path("/api/auth/**").or(path("/.well-known/**")), "identity",
