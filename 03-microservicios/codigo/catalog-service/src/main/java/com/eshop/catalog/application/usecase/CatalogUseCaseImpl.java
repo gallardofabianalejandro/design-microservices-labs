@@ -3,6 +3,7 @@ package com.eshop.catalog.application.usecase;
 import com.eshop.catalog.domain.exception.ProductNotFoundException;
 import com.eshop.catalog.domain.model.Product;
 import com.eshop.catalog.domain.port.in.GetProductUseCase;
+import com.eshop.catalog.domain.port.in.GetProductsByIdsUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.domain.port.out.ProductRepository;
 import com.eshop.catalog.domain.model.Paged;
@@ -11,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCase {
+public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCase, GetProductsByIdsUseCase {
 
     private final ProductRepository products;
 
@@ -26,6 +27,16 @@ public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCas
         return products.findAll(page, size);
     }
 
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<Product> getProducts(java.util.Collection<Long> ids) {
+        var distinct = new java.util.ArrayList<>(new java.util.LinkedHashSet<>(ids));
+        if (distinct.size() > MAX_IDS) {
+            throw new IllegalArgumentException("Se aceptan hasta " + MAX_IDS + " ids por consulta");
+        }
+        return products.findByIds(distinct);
+    }
 
     @Override
     @Cacheable(cacheNames = "product", key = "#productId")

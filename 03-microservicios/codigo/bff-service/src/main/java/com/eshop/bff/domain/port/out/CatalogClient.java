@@ -13,4 +13,9 @@ public interface CatalogClient {
 
     /** Vacio si el producto no existe. @throws UpstreamUnavailableException si catalog no responde */
     Optional<Product> find(long id, UserCredentials credentials);
+
+    /** Hasta {@link #MAX_IDS} productos en una sola llamada; los inexistentes no aparecen. @throws UpstreamUnavailableException si catalog no responde */
+    java.util.List<Product> findByIds(java.util.Collection<Long> ids, UserCredentials credentials);
+
+    int MAX_IDS = 100;
 }

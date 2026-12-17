@@ -8,9 +8,11 @@ import com.eshop.bff.domain.model.ProductResult;
 import com.eshop.bff.domain.model.UserCredentials;
 import com.eshop.bff.domain.port.in.CatalogQueries;
 import com.eshop.bff.domain.port.out.CatalogClient;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -18,8 +20,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 
 /**
- * Catalog no tiene consulta por ids: los productos se piden uno a uno en hilos virtuales, con un semaforo que
- * limita las llamadas simultaneas, y cada id distinto se pide una sola vez.
+ * Los productos se piden por ids en una sola llamada por lote de 100 (cada id distinto una vez); si hay mas de un
+ * lote, van en hilos virtuales con un semaforo que limita las llamadas simultaneas.
  */
 public class CatalogQueriesService implements CatalogQueries {
 
@@ -51,40 +53,58 @@ public class CatalogQueriesService implements CatalogQueries {
 
     @Override
     public Map<Long, ProductResult> productsByIds(Collection<Long> ids, UserCredentials credentials) {
-        var distinct = new LinkedHashSet<>(ids);
+        var distinct = new ArrayList<>(new LinkedHashSet<>(ids));
         var permits = new Semaphore(maxConcurrency);
         var results = new LinkedHashMap<Long, ProductResult>();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var pending = new LinkedHashMap<Long, Future<ProductResult>>();
-            for (Long id : distinct) {
-                pending.put(id, executor.submit(() -> resolve(id, credentials, permits)));
+            var pending = new ArrayList<Future<Map<Long, ProductResult>>>();
+            for (int from = 0; from < distinct.size(); from += CatalogClient.MAX_IDS) {
+                var chunk = List.copyOf(distinct.subList(from, Math.min(from + CatalogClient.MAX_IDS, distinct.size())));
+                pending.add(executor.submit(() -> resolve(chunk, credentials, permits)));
             }
-            pending.forEach((id, future) -> results.put(id, await(future)));
+            for (int i = 0; i < pending.size(); i++) {
+                int from = i * CatalogClient.MAX_IDS;
+                var chunk = distinct.subList(from, Math.min(from + CatalogClient.MAX_IDS, distinct.size()));
+                results.putAll(await(pending.get(i), chunk));
+            }
         }
         return results;
     }
 
-    private ProductResult resolve(long id, UserCredentials credentials, Semaphore permits) throws InterruptedException {
+    /** Una sola llamada por lote: lo que catalog no devuelve no existe; si cae, todo el lote queda no disponible. */
+    private Map<Long, ProductResult> resolve(List<Long> chunk, UserCredentials credentials, Semaphore permits)
+            throws InterruptedException {
         permits.acquire();
         try {
-            return catalog.find(id, credentials)
-                    .<ProductResult>map(ProductResult.Found::new)
-                    .orElseGet(ProductResult.Missing::new);
+            var found = new LinkedHashMap<Long, Product>();
+            catalog.findByIds(chunk, credentials).forEach(p -> found.put(p.id(), p));
+            var byId = new LinkedHashMap<Long, ProductResult>();
+            for (Long id : chunk) {
+                var product = found.get(id);
+                byId.put(id, product == null ? new ProductResult.Missing() : new ProductResult.Found(product));
+            }
+            return byId;
         } catch (UpstreamUnavailableException e) {
-            return new ProductResult.Unavailable();
+            return unavailable(chunk);
         } finally {
             permits.release();
         }
     }
 
-    private static ProductResult await(Future<ProductResult> future) {
+    private static Map<Long, ProductResult> unavailable(List<Long> chunk) {
+        var byId = new LinkedHashMap<Long, ProductResult>();
+        chunk.forEach(id -> byId.put(id, new ProductResult.Unavailable()));
+        return byId;
+    }
+
+    private static Map<Long, ProductResult> await(Future<Map<Long, ProductResult>> future, List<Long> chunk) {
         try {
             return future.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new ProductResult.Unavailable();
+            return unavailable(chunk);
         } catch (java.util.concurrent.ExecutionException e) {
-            return new ProductResult.Unavailable();
+            return unavailable(chunk);
         }
     }
 

@@ -84,7 +84,8 @@ app:
     security:
       mode: resource
       resource:
-        protected-path: /graphql
+        # /graphql y el detalle REST (/api/**); todo lo demas sigue denegado
+        protected-path: "/{root:graphql|api}/**"
         jwks-uri: ${JWKS_URI:}
         issuer: ${JWT_ISSUER:ecosystem}
         audience: ${JWT_AUDIENCE:eshop-api}

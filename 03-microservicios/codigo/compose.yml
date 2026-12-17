@@ -255,6 +255,8 @@ services:
       BASE_URL: http://edge
       VUS: ${VUS:-20}
       DURATION: ${DURATION:-30s}
+      STRATEGY: ${STRATEGY:-by-ids}
+      ORDER_ID: ${ORDER_ID:-}
     volumes:
       - ./load:/load:ro
     command: run /load/${K6_SCRIPT:-catalogo.js}

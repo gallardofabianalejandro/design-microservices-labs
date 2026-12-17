@@ -17,6 +17,10 @@ public interface CatalogApi {
     PagePayload list(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
             @RequestParam("page") int page, @RequestParam("size") int size);
 
+    @GetExchange("/by-ids")
+    List<ProductPayload> byIds(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @RequestParam("ids") String ids);
+
     @GetExchange("/{id}")
     ProductPayload get(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @PathVariable("id") long id);
 

@@ -15,4 +15,6 @@
 
 **Consecuencias.** Un servicio mas y dos contratos nuevos (`.graphqls`, `.proto`) que versionar con tests de contrato. Si el BFF cae, la SPA conserva REST por el gateway (se mantiene todo lo existente). El adaptador gRPC agrega un puerto interno por servicio.
 
+**Regla de decision para gRPC (2026-12-17).** REST sigue siendo la regla entre servicios; gRPC se habilita **por par de servicios** solo si se cumplen las dos condiciones: (a) la medicion con k6 muestra que esa llamada esta en la ruta critica (por ejemplo mas del 20 % del tiempo total de la operacion) y (b) el contrato es estable (pocos cambios por release, `.proto` versionado con test de contrato). Con una sola condicion no alcanza: una llamada rapida o un contrato que cambia seguido cuestan mas en herramientas que lo que ahorran en latencia. Hoy solo ordering -> stock cumple (a); payment queda en REST como control.
+
 **Resultado de la medicion (2026-12-14).** k6 sobre el checkout completo, 45 s y 8 usuarios: mediana de confirmacion 1,0 s con REST y 0,72 s con gRPC. La diferencia es chica frente al sondeo de la saga, asi que se mantiene `rest` por defecto; gRPC queda como opcion por configuracion y no se extiende a payment.

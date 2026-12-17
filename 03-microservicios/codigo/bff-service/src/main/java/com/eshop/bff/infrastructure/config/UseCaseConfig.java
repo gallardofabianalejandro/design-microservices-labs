@@ -2,7 +2,9 @@ package com.eshop.bff.infrastructure.config;
 
 import com.eshop.bff.application.usecase.CartQueriesService;
 import com.eshop.bff.application.usecase.CatalogQueriesService;
+import com.eshop.bff.application.usecase.OrderDetailService;
 import com.eshop.bff.application.usecase.OrderQueriesService;
+import com.eshop.bff.domain.port.in.OrderDetailQueries;
 import com.eshop.bff.domain.port.in.CartQueries;
 import com.eshop.bff.domain.port.in.CatalogQueries;
 import com.eshop.bff.domain.port.in.OrderQueries;
@@ -24,6 +26,11 @@ class UseCaseConfig {
     @Bean
     CartQueries cartQueries(BasketClient basket) {
         return new CartQueriesService(basket);
+    }
+
+    @Bean
+    OrderDetailQueries orderDetailQueries(OrderQueries orders, CatalogQueries catalog) {
+        return new OrderDetailService(orders, catalog);
     }
 
     @Bean

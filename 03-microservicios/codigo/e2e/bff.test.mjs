@@ -53,6 +53,18 @@ test('el carrito viene con el producto resuelto en una sola consulta', async () 
   assert.ok(body.data.cart.items[0].product.name);
 });
 
+test('los productos por ids vienen en una sola llamada por el gateway', async () => {
+  const res = await fetch(BASE + '/api/v1/products/by-ids?ids=1,2,3,9999', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).map((p) => p.id).sort(), [1, 2, 3]);
+});
+
+test('el detalle de un pedido ajeno o inexistente lo atiende el BFF y responde 404', async () => {
+  const res = await fetch(BASE + '/api/v1/orders/00000000-0000-4000-8000-000000000000/detail', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get('x-upstream'), 'bff-service');
+});
+
 test('sin token el gateway responde 401 y la consulta no llega al BFF', async () => {
   const res = await gql('{ products { totalElements } }', {});
   assert.equal(res.status, 401);

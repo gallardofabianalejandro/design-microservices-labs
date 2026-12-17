@@ -32,6 +32,12 @@ public class JpaProductRepositoryAdapter implements ProductRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public java.util.List<Product> findByIds(java.util.Collection<Long> ids) {
+        return ids.isEmpty() ? java.util.List.of() : jpa.findAllById(ids).stream().map(ProductEntity::toDomain).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Product> findById(long id) {
         return jpa.findById(id).map(ProductEntity::toDomain);
     }

@@ -59,6 +59,18 @@ class JpaProductRepositoryAdapterTest {
     }
 
     @Test
+    void findByIds_whenManyIds_thenOneSelectAndMissingOnesAreOmitted(@Autowired jakarta.persistence.EntityManagerFactory emf) {
+        var stats = emf.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        stats.setStatisticsEnabled(true);
+        stats.clear();
+
+        var found = products.findByIds(java.util.List.of(8L, 1L, 5L, 999L));
+
+        assertThat(found).extracting("id").containsExactlyInAnyOrder(1L, 5L, 8L);
+        assertThat(stats.getPrepareStatementCount()).as("consultas SQL").isEqualTo(1);
+    }
+
+    @Test
     void findById_whenProductDoesNotExist_thenEmpty() {
         assertThat(products.findById(999L)).isEmpty();
     }

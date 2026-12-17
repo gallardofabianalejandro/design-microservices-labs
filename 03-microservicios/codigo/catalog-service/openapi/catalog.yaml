@@ -26,6 +26,27 @@ paths:
               schema: { $ref: '#/components/schemas/ProductPage' }
         '401': { description: Falta el token o es invalido }
         '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/products/by-ids:
+    get:
+      tags: [products]
+      operationId: getProductsByIds
+      summary: Hasta 100 productos por id en una sola consulta (los ids inexistentes se omiten)
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Ids separados por coma, maximo 100
+          schema: { type: array, items: { type: integer, format: int64 }, maxItems: 100 }
+          style: form
+          explode: false
+      responses:
+        '200':
+          description: Productos encontrados (Cache-Control private, max-age=60)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Product' } }
+        '401': { description: Falta el token o es invalido }
+        '422': { $ref: '#/components/responses/Problem' }
   /api/v1/products/{id}:
     get:
       tags: [products]

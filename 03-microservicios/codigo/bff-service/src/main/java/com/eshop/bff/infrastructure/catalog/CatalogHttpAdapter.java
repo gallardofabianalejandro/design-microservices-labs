@@ -43,6 +43,16 @@ class CatalogHttpAdapter implements CatalogClient {
         }
     }
 
+    @Override
+    public java.util.List<Product> findByIds(java.util.Collection<Long> ids, UserCredentials credentials) {
+        try {
+            var csv = ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+            return api.byIds(credentials.authorization(), csv).stream().map(CatalogHttpAdapter::toDomain).toList();
+        } catch (RestClientException e) {
+            throw new UpstreamUnavailableException(UPSTREAM, e);
+        }
+    }
+
     private static Product toDomain(CatalogApi.ProductPayload p) {
         return new Product(p.id(), p.name(), p.description(), p.price(), p.currency(), p.imageUrl());
     }
