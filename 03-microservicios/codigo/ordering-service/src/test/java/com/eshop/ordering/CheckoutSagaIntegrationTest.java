@@ -33,6 +33,7 @@ class CheckoutSagaIntegrationTest {
     @Autowired FakeServicesConfig.FakeStock stock;
     @Autowired FakeServicesConfig.FakePayments payments;
     @Autowired JdbcTemplate jdbc;
+    @Autowired io.micrometer.core.instrument.MeterRegistry meters;
 
     private String user;
 
@@ -68,6 +69,18 @@ class CheckoutSagaIntegrationTest {
 
         assertThat(stock.callsFor(id)).containsExactly("reserve", "commit");
         assertThat(placedEvents(id)).isEqualTo(1);
+    }
+
+    @Test
+    void checkout_whenTheSagaRuns_thenItsStepsAndStatesAreMeasured() {
+        var id = place("tok_visa");
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(statusOf(id)).isEqualTo(OrderStatus.CONFIRMED));
+
+        assertThat(meters.find("saga.step").tag("kind", "EXECUTE").tag("outcome", "OK").timers())
+                .as("un timer por paso ejecutado").isNotEmpty();
+        assertThat(meters.find("saga.instances").tag("status", "FAILED").gauge())
+                .as("el gauge de sagas atascadas, para alertar").isNotNull();
+        assertThat(meters.find("saga.instances").tag("status", "FAILED").gauge().value()).isZero();
     }
 
     @Test

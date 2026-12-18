@@ -247,6 +247,8 @@ services:
     image: grafana/otel-lgtm:latest
     ports:
       - "3000:3000"
+    volumes:
+      - ./observability/alerts:/otel-lgtm/grafana/conf/provisioning/alerting:ro
 
   k6:
     profiles: [load]
