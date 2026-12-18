@@ -85,7 +85,7 @@ test('catalog caido: su mensaje espera en la cola y se aplica cuando vuelve, sin
 
   compose('start', 'catalog-service');
   await waitFor(async () => (await units(u, 4)) === before + 3, 'catalog aplico el mensaje al volver', 120);
-  assert.equal(await ready('catalog.orders.placed'), 0);
+  await waitFor(async () => (await ready('catalog.orders.placed')) === 0, 'la cola de catalog quedo vacia');
 });
 
 test('el mismo mensaje publicado dos veces cuenta una sola vez (inbox)', opts, async () => {
