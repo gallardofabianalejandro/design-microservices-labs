@@ -21,7 +21,7 @@ class OrderPlacedListenerTest {
     private static final String PAYLOAD = "{\"orderId\":\"o-1\",\"userName\":\"swn\",\"cartVersion\":4,\"total\":\"39.98\",\"items\":[]}";
 
     private final ClearCartUseCase clearCart = mock(ClearCartUseCase.class);
-    private final OrderPlacedListener listener = new OrderPlacedListener(new InMemoryIdempotencyStore(), clearCart,
+    private final OrderPlacedListener listener = new OrderPlacedListener(new InMemoryIdempotencyStore(), new OrderPlacedEffect(clearCart),
             JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build());
 
     private static ConsumerRecord<String, String> record(String eventId, String payload) {

@@ -41,6 +41,16 @@ spring:
   cache:
     type: simple
     cache-names: products,product
+  rabbitmq:
+    listener:
+      simple:
+        # Un mensaje que falla se reintenta 3 veces y despues va a la cola de muertos (no vuelve a la cola).
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+          multiplier: 2
   flyway:
     # El historial va en public aunque el rol se llame como un schema: el schema de negocio es catalog.
     default-schema: public
@@ -110,6 +120,9 @@ management:
         enabled: ${OBSERVABILITY_ENABLED:false}
 
 app:
+  messaging:
+    # kafka (por defecto: catalog no consume) | rabbit: con rabbit se suscribe a los pedidos y arma el ranking de ventas
+    broker: ${MESSAGING_BROKER:kafka}
   infra:
     security:
       mode: resource
@@ -117,6 +130,9 @@ app:
         jwks-uri: ${JWKS_URI:}
         issuer: ${JWT_ISSUER:ecosystem}
         audience: ${JWT_AUDIENCE:eshop-api}
+    persistence:
+      inbox:
+        enabled: true
     core:
       enabled: true
     errors:

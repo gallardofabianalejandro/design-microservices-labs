@@ -33,7 +33,7 @@ class OpenApiContractTest {
         var live = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
         var written = Path.of("openapi", "catalog.yaml");
 
-        assertThat(OpenApiContract.assertSameOperations(written, live, "/api/v1")).containsExactly("GET /api/v1/products", "GET /api/v1/products/by-ids", "GET /api/v1/products/{id}");
+        assertThat(OpenApiContract.assertSameOperations(written, live, "/api/v1")).containsExactly("GET /api/v1/products", "GET /api/v1/products/by-ids", "GET /api/v1/products/top-sold", "GET /api/v1/products/{id}");
         OpenApiContract.assertSameSchemas(written, live, Set.of("Page", "Problem"));
     }
 }

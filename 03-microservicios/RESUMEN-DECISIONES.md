@@ -20,6 +20,15 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 ## E3b: errores compartidos en el ecosistema
 Los cuatro servicios usan `ProblemFactory`, `@ApiV1` y `ApiV1ExceptionHandler` del starter de errores (ecosistema 2.10.0) y borraron sus copias. Medido: catalog 46, basket 68, ordering 54 y monolito 58 tests; e2e 13/0 fallos y Playwright 14/14. El monolito respondía 422 en validación (handler global del starter); el contrato decía 400 y se corrigió.
 
+## Etapa 10 en una mirada (unidad 9)
+| Pregunta | Decision | Donde |
+|---|---|---|
+| Como se entera mas de un servicio de un pedido? | Exchange fanout `orders.placed.v1`; cada suscriptor con su cola, su cola de muertos y su Inbox | ADR-U4-016 |
+| Con que broker? | Elegible: `MESSAGING_BROKER=kafka\|rabbit` (kafka por defecto); `compose.rabbit.yml` | ADR-U4-010, ADR-U4-016 |
+| Segundo suscriptor | catalog arma el ranking de ventas (`/api/v1/products/top-sold`) | ADR-U4-014 |
+| Como escala ordering? | Dos instancias con failover; el estado vive en la base con lease | ADR-U4-015 |
+| Que se probo | `task e2e-rabbit` 4 de 4 y `task e2e-ha` 1 de 1 sobre el stack real | docs/UNIDAD-9-RESUMEN.md |
+
 ## Etapa 6 en una mirada
 - **Qué cambia:** ordering guarda el pedido y el evento `OrderPlaced` en la misma transacción (tabla `outbox_events`); un relay lo publica a Kafka (`orders.placed.v1`, CloudEvents). basket lo consume, deduplica por `ce_id` y vacía el carrito solo si sigue en la versión pedida. Con el broker caído el pedido se crea igual y el carrito se vacía cuando vuelve.
 - **Medido:** ordering 45 tests y basket 75 (Kafka real con Testcontainers); e2e 19/0 fallos (incluye Kafka caído durante el checkout); Playwright 14/14.

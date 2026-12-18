@@ -43,6 +43,9 @@ class ProductControllerTest {
     @MockitoBean
     private com.eshop.catalog.domain.port.in.GetProductsByIdsUseCase getProductsByIds;
 
+    @MockitoBean
+    private com.eshop.catalog.domain.port.in.GetTopSoldUseCase getTopSold;
+
     @Autowired
     ProductControllerTest(MockMvc mvc) {
         this.mvc = mvc;
@@ -130,5 +133,30 @@ class ProductControllerTest {
     @Test
     void byIds_whenIdsMissing_thenBadRequest() throws Exception {
         mvc.perform(get("/api/v1/products/by-ids")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void topSold_whenThereAreSales_thenReturnsTheRankingWithUnits() throws Exception {
+        var lantern = new Product(8L, "Camping Lantern", "Para el campamento", new BigDecimal("19.99"), "product8.png");
+        when(getTopSold.topSold(3)).thenReturn(List.of(new com.eshop.catalog.domain.model.ProductSales(lantern, 12)));
+
+        mvc.perform(get("/api/v1/products/top-sold?limit=3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].productId").value(8))
+                .andExpect(jsonPath("$[0].name").value("Camping Lantern"))
+                .andExpect(jsonPath("$[0].units").value(12));
+    }
+
+    @Test
+    void topSold_whenNoLimitIsGiven_thenUsesFive() throws Exception {
+        when(getTopSold.topSold(5)).thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/products/top-sold")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void topSold_whenLimitIsOutOfRange_thenValidationError() throws Exception {
+        mvc.perform(get("/api/v1/products/top-sold?limit=0")).andExpect(status().isUnprocessableContent());
+        mvc.perform(get("/api/v1/products/top-sold?limit=21")).andExpect(status().isUnprocessableContent());
     }
 }

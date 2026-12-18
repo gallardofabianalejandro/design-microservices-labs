@@ -6,6 +6,16 @@ spring:
   threads:
     virtual:
       enabled: true
+  rabbitmq:
+    listener:
+      simple:
+        # Un mensaje que falla se reintenta 3 veces y despues va a la cola de muertos (no vuelve a la cola).
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+          multiplier: 2
   docker:
     compose:
       enabled: false
@@ -134,6 +144,9 @@ resilience4j:
           - com.eshop.basket.domain.exception.ProductNotFoundException
 
 app:
+  messaging:
+    # kafka (por defecto) | rabbit: broker por el que llegan los eventos de pedido
+    broker: ${MESSAGING_BROKER:kafka}
   basket:
     catalog:
       url: ${CATALOG_URL:http://localhost:8081}
@@ -150,6 +163,8 @@ app:
       relay-authorization: true
     persistence:
       idempotency:
+        enabled: true
+      inbox:
         enabled: true
     core:
       enabled: true
