@@ -1,0 +1,201 @@
+{
+ "title": "Unidad 4 - Starters del ecosistema y cobertura",
+ "subtitle": "Microservicios eShop sobre ecosistema 2.15 a 2.26 · 2026-12-18",
+ "output": "Starters-y-cobertura-unidad-4",
+ "sections": [
+  {
+   "heading": "1. Cómo se generó cada servicio",
+   "paragraphs": [
+    "Los siete servicios (catalog, basket, ordering, payment, stock, gateway y bff) salen del archetype microservice-hexagonal-archetype y se compilan con las barreras del parent activas (ArchUnit, Taikai, NullAway, JaCoCo por paquete). Lo que no es de plantilla (dominio, casos de uso, adaptadores) se escribió con tests primero.",
+    "Cada servicio fija su propia versión del ecosistema: no se actualizan todos juntos. Es un hallazgo a vigilar: basket y payment/gateway quedaron en versiones viejas."
+   ]
+  },
+  {
+   "heading": "2. Versión del ecosistema y starters por servicio",
+   "table": {
+    "headers": [
+     "Servicio",
+     "Ecosistema",
+     "Starters del ecosistema"
+    ],
+    "col_widths_mm": [
+     30,
+     22,
+     118
+    ],
+    "rows": [
+     [
+      "catalog-service",
+      "2.25.0",
+      "core, error-handling, observability, openapi, persistence, redis, security, testing (+ RabbitMQ, caché)"
+     ],
+     [
+      "basket-service",
+      "2.22.1",
+      "core, error-handling, httpclient, kafka, observability, openapi, persistence, resilience, security, testing (+ RabbitMQ)"
+     ],
+     [
+      "ordering-service",
+      "2.26.0",
+      "los de basket + outbox, saga, grpc, jms"
+     ],
+     [
+      "payment-service",
+      "2.15.1",
+      "core, error-handling, observability, openapi, persistence, security, testing"
+     ],
+     [
+      "stock-service",
+      "2.17.0",
+      "los de payment + grpc"
+     ],
+     [
+      "gateway-service",
+      "2.15.1",
+      "core, error-handling, observability, openapi, security, testing (+ Spring Cloud Gateway WebMVC directo)"
+     ],
+     [
+      "bff-service",
+      "2.17.0",
+      "core, error-handling, graphql, observability, openapi, security, testing"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "3. Cobertura: necesidad del lab contra el ecosistema",
+   "paragraphs": [
+    "Cubierto: el ecosistema lo resuelve tal cual. Con ajuste: se resolvió con código o configuración propios. Falta: el ecosistema no lo ofrece."
+   ],
+   "table": {
+    "headers": [
+     "Necesidad",
+     "Cómo se resolvió",
+     "Estado"
+    ],
+    "col_widths_mm": [
+     62,
+     82,
+     26
+    ],
+    "rows": [
+     [
+      "Un servicio con base propia y rol propio",
+      "Archetype por capas con persistence y Flyway",
+      "Cubierto"
+     ],
+     [
+      "Validar tokens sin compartir secreto (RS256 + JWKS)",
+      "security en modo resource (2.11.0)",
+      "Cubierto"
+     ],
+     [
+      "Llamada síncrona con timeouts, reintento en GET y circuit breaker",
+      "httpclient + resilience",
+      "Cubierto"
+     ],
+     [
+      "Evento sin perderse (outbox) y consumo sin duplicar (Inbox)",
+      "outbox + persistence (Inbox 2.19.0)",
+      "Cubierto"
+     ],
+     [
+      "Publicar a RabbitMQ con confirmación y detectar mensajes sin cola",
+      "Sink RabbitMQ con mandatory y returns (2.19.0, cableado corregido en 2.22.1)",
+      "Cubierto"
+     ],
+     [
+      "Saga orquestada con estado, lease y compensación",
+      "saga starter",
+      "Cubierto"
+     ],
+     [
+      "Saga operable: métricas, salud, cancelar, purgar, señal temprana",
+      "saga 2.26.0",
+      "Cubierto"
+     ],
+     [
+      "GraphQL con límites y degradación por campo",
+      "graphql starter (2.17.0); la composición del BFF es código del servicio",
+      "Con ajuste"
+     ],
+     [
+      "gRPC entre servicios con token, errores y deadline",
+      "grpc starter",
+      "Cubierto"
+     ],
+     [
+      "Caché Redis con TTL por caché y escrituras inmediatas",
+      "redis starter (2.25.0)",
+      "Cubierto"
+     ],
+     [
+      "Caché híbrida L1 + L2 con invalidación entre instancias",
+      "Configuración del servicio catalog sobre el starter redis; no es una capacidad del archetype",
+      "Con ajuste"
+     ],
+     [
+      "Errores de seguridad 401 y 403 en formato único",
+      "error-handling (2.25.0)",
+      "Cubierto"
+     ],
+     [
+      "Gateway con token, límite y circuitos",
+      "Spring Cloud Gateway WebMVC configurado en el servicio; sin starter propio",
+      "Con ajuste"
+     ],
+     [
+      "Consulta por ids y composición de detalle con falla parcial",
+      "Código de cada servicio; no hay componedor genérico",
+      "Falta"
+     ],
+     [
+      "Read model reconstruible desde eventos",
+      "ReadModelRepository con adaptador Mongo (2.21.0); el ranking de ventas es código de catalog sobre PostgreSQL",
+      "Con ajuste"
+     ],
+     [
+      "Alerta de sagas atascadas",
+      "Archivo de provisioning de Grafana del lab (no del ecosistema)",
+      "Con ajuste"
+     ],
+     [
+      "Partir datos por clave (sharding, eje Z)",
+      "Sin soporte: tenancy solo propaga el encabezado",
+      "Falta"
+     ],
+     [
+      "Réplica de lectura de PostgreSQL",
+      "No evaluada: una máquina no la mide",
+      "Falta"
+     ],
+     [
+      "Descubrimiento de servicios",
+      "No hace falta con compose; no hay capacidad",
+      "Falta"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "4. Qué aportó la unidad al ecosistema",
+   "bullets": [
+    "2.19.0: Inbox transaccional (persistence) y sink RabbitMQ verificable (jms).",
+    "2.20.0: KeyValueStore y caché segura en redis, ampliaciones de saga y outbox.",
+    "2.21.0: puerto ReadModelRepository y adaptador Mongo con proyección versionada.",
+    "2.22.0: cola de trabajos con lease y webhooks firmados.",
+    "2.22.1: corrección del cableado del sink RabbitMQ que dejaba eventos sin salir y sin error.",
+    "2.25.0: escrituras inmediatas en Redis, orden de autoconfiguración y manejador de errores de seguridad (401 y 403).",
+    "2.26.0: saga observable (métricas, salud, cancelar, purgar) y señal temprana."
+   ]
+  },
+  {
+   "heading": "5. Qué no se verificó",
+   "bullets": [
+    "Que la alerta de Grafana dispare con una saga real y que las métricas lleguen por OTLP.",
+    "Servicios con versiones viejas del ecosistema (basket, payment, gateway) con las correcciones nuevas.",
+    "Nada de esta unidad se probó fuera del compose local; Render sigue con el monolito."
+   ]
+  }
+ ]
+}
