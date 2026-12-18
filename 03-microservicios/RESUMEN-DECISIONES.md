@@ -20,6 +20,16 @@ Curso: Design Microservices Architecture with Patterns & Principles (clases 35�
 ## E3b: errores compartidos en el ecosistema
 Los cuatro servicios usan `ProblemFactory`, `@ApiV1` y `ApiV1ExceptionHandler` del starter de errores (ecosistema 2.10.0) y borraron sus copias. Medido: catalog 46, basket 68, ordering 54 y monolito 58 tests; e2e 13/0 fallos y Playwright 14/14. El monolito respondía 422 en validación (handler global del starter); el contrato decía 400 y se corrigió.
 
+## Etapa 11 en una mirada (unidad 10)
+| Pregunta | Decision | Donde |
+|---|---|---|
+| Como se cachea con varias instancias? | L1 Caffeine local + L2 Redis compartido; invalida el pub/sub de Redis | ADR-U4-017 |
+| Que tan vieja puede ser una lectura? | Hasta `local-ttl` (30 s) si se pierde un aviso; normalmente segundos | ADR-U4-017 |
+| Esta encendida? | No por defecto; `compose.hybrid.yml` la enciende con dos instancias de catalog | ADR-U4-017 |
+| Quien cambia un precio? | `PUT /api/v1/products/{id}/price`, solo ADMIN (403 para el resto) | ADR-U4-017 |
+| Que se probo | `task e2e-hybrid` 3 de 3; k6 sin diferencia atribuible (ruido de la maquina), dicho en el ADR | ADR-U4-017 |
+| Hallazgo | Spring Data Redis 4.x escribe en segundo plano: un evict podia no verse; el starter usa escrituras inmediatas | ecosistema 2.25.0 |
+
 ## Etapa 10 en una mirada (unidad 9)
 | Pregunta | Decision | Donde |
 |---|---|---|

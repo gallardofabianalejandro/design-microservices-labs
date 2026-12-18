@@ -53,6 +53,7 @@ test('un cambio de precio en una instancia se ve en la otra en segundos, sin esp
 });
 
 test('el cache compartido vive en Redis: la entrada del producto existe y se vacia al cambiar el precio', opts, async () => {
+  assert.equal((await setPrice(original)).status, 200);
   assert.equal(await price(BASE), original);
   const keys = () => compose('exec', '-T', 'redis', 'redis-cli', 'keys', '*product*');
   await waitFor(async () => keys().includes('product'), 'la entrada en Redis');

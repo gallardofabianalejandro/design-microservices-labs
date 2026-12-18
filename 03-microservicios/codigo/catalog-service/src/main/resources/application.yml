@@ -41,6 +41,11 @@ spring:
   cache:
     type: simple
     cache-names: products,product
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      timeout: 2s
+      connect-timeout: 2s
   rabbitmq:
     listener:
       simple:
@@ -88,6 +93,9 @@ management:
       probes:
         enabled: true
   health:
+    # Redis es opcional (cache): si no responde, la API lee de la base; no debe tumbar la readiness.
+    redis:
+      enabled: false
     livenessstate:
       enabled: true
     readinessstate:
@@ -124,6 +132,9 @@ app:
     # kafka (por defecto: catalog no consume) | rabbit: con rabbit se suscribe a los pedidos y arma el ranking de ventas
     broker: ${MESSAGING_BROKER:kafka}
   infra:
+    # Cache compartida en Redis y cache hibrida: se activan por variables de entorno (compose.hybrid.yml).
+    redis:
+      enabled: false
     security:
       mode: resource
       resource:
