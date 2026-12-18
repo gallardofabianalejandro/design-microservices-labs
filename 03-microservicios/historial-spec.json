@@ -1,1161 +1,1787 @@
 {
-  "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
-  "subtitle": "Etapas 1 a 6: catalog, basket y ordering como servicios, borde nginx, RS256 + JWKS y eventos por outbox y Kafka, solo local · 2026-12-13",
-  "output": "Historial-arquitectura-unidad-4",
-  "sections": [
-    {
-      "heading": "1. Resumen y hoja de ruta",
-      "paragraphs": [
-        "La unidad 4 parte el monolito modular de la unidad 1 con el patrón Strangler Fig: se saca una capacidad por vez detrás de una entrada única y se puede volver atrás. Cada etapa se prueba en local con Docker Compose; Render sigue con el monolito."
-      ],
-      "table": {
-        "headers": [
-          "Etapa",
-          "Contenido",
-          "Estado"
-        ],
-        "col_widths_mm": [
-          18,
-          120,
-          32
-        ],
-        "rows": [
-          [
-            "1",
-            "catalog-service con base propia + borde nginx (strangler, rollback)",
-            "Hecha"
-          ],
-          [
-            "2",
-            "basket llama a catalog por red (timeouts, reintentos en GET, circuit breaker, trazas)",
-            "Hecha"
-          ],
-          [
-            "3",
-            "basket-service y checkout repartido (reintento idempotente); opción jwt-resource del archetype",
-            "Hecha"
-          ],
-          [
-            "4",
-            "ordering-service; el monolito queda solo con identity",
-            "Hecha"
-          ],
-          [
-            "5",
-            "identity firma RS256 y publica JWKS",
-            "Hecha"
-          ],
-          [
-            "6",
-            "Eventos: OrderPlaced por outbox a Kafka; basket vacía el carrito",
-            "Hecha"
-          ],
-          [
-            "6b",
-            "Pagos y stock: stock-service y payment-service; el checkout es una saga (pedido PENDING → CONFIRMED/REJECTED)",
-            "Hecha"
-          ],
-          [
-            "7",
-            "API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR",
-            "Hecha"
-          ],
-          [
-            "8",
-            "BFF, aggregator, GraphQL, gRPC (cuando haya un cliente que lo pida)",
-            "Hecha"
-          ]
-        ]
-      },
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-5-u4e1.png",
-        "width_mm": 175,
-        "caption": "Vista general de la etapa 1"
-      }
-    },
-    {
-      "heading": "2. Decisiones de la etapa 1: pros y contras",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Decisión",
-          "Pros",
-          "Contras / riesgo"
-        ],
-        "col_widths_mm": [
-          40,
-          65,
-          65
-        ],
-        "rows": [
-          [
-            "Borde nginx (ADR-U4-001)",
-            "Ya conocido; ruteo por ruta; volver atrás con una variable",
-            "Punto único de falla; sin filtros de negocio (llegan con el gateway en E6)"
-          ],
-          [
-            "Base propia + kernel copiado + seed duplicado (ADR-U4-002)",
-            "Datos aislados (probado); sin jar compartido que acople despliegues",
-            "Duplicación de clases y del seed hasta E2"
-          ],
-          [
-            "HS256 compartido, validación local (ADR-U4-003)",
-            "Sin llamar a identity en cada petición; 15 líneas",
-            "Quien conoce el secreto puede emitir tokens; salida: RS256/JWKS en E5"
-          ],
-          [
-            "Catalog primero",
-            "Solo lectura, sin dependencias, el de más tráfico",
-            "Basket todavía lee su propia copia hasta E2"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "3. Desafíos y cómo se resolvieron",
-      "table": {
-        "headers": [
-          "Desafío",
-          "Cómo se resolvió"
-        ],
-        "col_widths_mm": [
-          75,
-          95
-        ],
-        "rows": [
-          [
-            "El rol de base llamado catalog quedó primero en el search_path y Flyway guardó su historial en el schema catalog (falló el segundo arranque)",
-            "Rol catalog_svc y default-schema public"
-          ],
-          [
-            "La imagen del monolito no sirve la SPA (en Render es un Static Site)",
-            "El borde sirve el build del front del lab 1, sin tocar 01-monolito"
-          ],
-          [
-            "Un test de arquitectura apuntaba a una clase inexistente y se omitía sin avisar",
-            "Corregido en Taskfile del lab 1 (commit aparte)"
-          ],
-          [
-            "La primera medición con k6 mostró p95 de 274 ms",
-            "Era la JVM fría; tibio: 12,8 ms contra 10,1 ms del monolito"
-          ],
-          [
-            "El e2e de aislamiento podía pasar por contraseña errónea",
-            "Control positivo: el mismo usuario entra a su base y es rechazado en la del monolito"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "4. Verificación",
-      "paragraphs": [
-        "Servicio (mvn verify): 39 tests en verde y cobertura mínima de CLAUDE.md (dominio 90, application 80, infraestructura 60, api 70).",
-        "e2e del lab 1 sin copiarlos, contra el borde: 14 de 14. e2e de la etapa (strangler, 401, X-Request-Id, paridad de JSON, rollback, aislamiento de datos y de fallas): 9 de 9.",
-        "k6 (20 usuarios, 30 s): monolito mediana 4,4 ms y p95 10,1 ms; catalog-service mediana 4,5 ms y p95 12,8 ms; 0 errores. Es una prueba de no degradación, no de capacidad: el sleep fija el ritmo (~186 pet/s en ambos). La meta numérica real se mide en la etapa 2."
-      ]
-    },
-    {
-      "heading": "5. Detalle del servicio",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e1.png",
-        "width_mm": 175,
-        "caption": "Capas, seguridad y datos de catalog-service"
-      }
-    },
-    {
-      "heading": "6. Ref card: resumen de cada pieza",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Pieza",
-          "Qué resuelve",
-          "Qué todavía no",
-          "Imprescindible"
-        ],
-        "col_widths_mm": [
-          34,
-          50,
-          52,
-          34
-        ],
-        "rows": [
-          [
-            "Microservicio (catalog)",
-            "Despliegue y escala independientes de una capacidad",
-            "Si cae, esa pantalla falla; más piezas que operar",
-            "Solo si el equipo o la carga lo piden"
-          ],
-          [
-            "Strangler Fig + borde",
-            "Migrar sin big bang; volver atrás",
-            "Un solo borde es punto único de falla",
-            "Sí, para migrar con riesgo bajo"
-          ],
-          [
-            "Base por servicio",
-            "Aislar datos y cambios de esquema",
-            "Sin joins entre servicios; datos duplicados temporales",
-            "Sí: sin esto no hay independencia"
-          ],
-          [
-            "Validación local del token",
-            "Sin dependencia de identity por petición",
-            "Secreto compartido (HS256)",
-            "Sí, con RS256 al crecer"
-          ],
-          [
-            "Kernel copiado",
-            "Sin acoplar despliegues",
-            "Duplicación de clases chicas",
-            "Depende: copiar mientras sea chico"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "7. Fichas",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 1",
-          "Microservicio con base propia (catalog-service)"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Se despliega, escala y falla solo; su base no la toca nadie más (probado con roles distintos)."
-          ],
-          [
-            "Lo que NO mejora",
-            "No acelera nada por sí mismo: suma un salto de red y más piezas. No arregla acoplamientos dentro del dominio."
-          ],
-          [
-            "Cuándo sí",
-            "Una capacidad con carga o ritmo de cambio distinto, o un equipo que la posee."
-          ],
-          [
-            "Cuándo no",
-            "Equipo chico sin esos dolores; el monolito modular ya da límites claros."
-          ],
-          [
-            "¿Imprescindible?",
-            "No. Es una decisión de costo/beneficio, no un destino."
-          ],
-          [
-            "Prerrequisitos",
-            "Monolito modular con límites reales, contrato escrito, automatización de despliegue y observabilidad."
-          ],
-          [
-            "Costo",
-            "Más procesos, bases, imágenes y red; pruebas entre servicios."
-          ],
-          [
-            "En el lab",
-            "catalog-service (39 tests) + compose + e2e; ver SDD-U4-E1."
-          ]
-        ]
-      }
-    },
-    {
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 2",
-          "Strangler Fig con borde nginx"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Migra una ruta por vez y vuelve atrás cambiando una variable."
-          ],
-          [
-            "Lo que NO mejora",
-            "No hace resiliente al borde (único); no valida identidad."
-          ],
-          [
-            "Cuándo sí",
-            "Hay un monolito en producción que no se puede reescribir de golpe."
-          ],
-          [
-            "Cuándo no",
-            "Sistema nuevo desde cero o muy chico."
-          ],
-          [
-            "¿Imprescindible?",
-            "No, pero es la forma de menor riesgo de migrar."
-          ],
-          [
-            "Prerrequisitos",
-            "Una entrada única por la que pase todo el tráfico; contrato estable de la ruta."
-          ],
-          [
-            "Costo",
-            "Una pieza más en el camino de cada petición; mantener los dos destinos hasta retirar el viejo."
-          ],
-          [
-            "En el lab",
-            "Ruteo por ruta, X-Upstream, rollback y paridad de JSON probados."
-          ]
-        ]
-      }
-    },
-    {
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 3",
-          "Validación local del token (resource server, HS256)"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Cada servicio se protege solo; no depende de identity por petición."
-          ],
-          [
-            "Lo que NO mejora",
-            "El secreto compartido permite emitir tokens a quien lo conozca: más servicios, más riesgo."
-          ],
-          [
-            "Cuándo sí",
-            "Pocos servicios y un solo emisor, en local o entorno controlado."
-          ],
-          [
-            "Cuándo no",
-            "Varios equipos o servicios externos: usar clave pública (RS256/JWKS)."
-          ],
-          [
-            "¿Imprescindible?",
-            "Sí validar en cada servicio; el algoritmo puede cambiar."
-          ],
-          [
-            "Prerrequisitos",
-            "Secreto fuera del repo; emisor y vencimiento verificados; refresh que no sirva como access."
-          ],
-          [
-            "Costo",
-            "Rotar el secreto implica reiniciar todos los servicios."
-          ],
-          [
-            "En el lab",
-            "Probado: sin token, vencido, otro secreto y otro emisor dan 401."
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Etapa 2: el carrito llama al catálogo por red",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: agregar al carrito consulta a catalog-service por HTTP; el monolito de la carpeta 03 ya no tiene catálogo, ni Redis, ni el schema catalog. Qué no cambió: Render y el monolito del lab 1.",
-        "Decisiones: timeouts de 1 s y 2 s, reintento solo en lecturas (GET), circuit breaker que ignora los 404, y 503 CATALOG_UNAVAILABLE con Retry-After si el catálogo cae. Detalle en SDD-U4-E2 y ADR-U4-004/005.",
-        "Ecosistema (release 2.8.0): el starter httpclient ahora usa el builder de Boot (traceparent), timeouts y reenvío opcional del token; resilience trae AspectJ y su receta quedó probada (ADR-014 del ecosistema)."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 2",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-6-u4e2.png",
-        "width_mm": 175,
-        "caption": "Basket consulta a catalog por red; trazas en Tempo"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 2",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e2.png",
-        "width_mm": 175,
-        "caption": "Puerto, adaptador y resiliencia"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 2",
-      "paragraphs": [
-        "catalog-service: 46 tests (+7, el endpoint por id). Monolito de 03: 119 tests, incluido un adaptador probado contra un servidor HTTP real (mapeo, 404 sin reintento, reintento, circuito que abre y deja de llamar, timeout, token reenviado).",
-        "e2e: 10 de 10 (agregar con catálogo real, 404, traza distribuida en Tempo, catálogo caído = 503 rápido y el resto sigue, circuito abierto responde de inmediato, recuperación). Playwright del lab 1: 14 de 14 sobre la nueva arquitectura.",
-        "k6 (agregar al carrito, 20 usuarios, 30 s, con trazas encendidas): mediana 63 ms, p95 160 ms, 0 % de errores. Incluye escritura en base y la llamada de red; no es una prueba de capacidad."
-      ]
-    },
-    {
-      "heading": "Ref card de la etapa 2",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Pieza",
-          "Qué resuelve",
-          "Qué todavía no",
-          "Imprescindible"
-        ],
-        "col_widths_mm": [
-          34,
-          50,
-          52,
-          34
-        ],
-        "rows": [
-          [
-            "Llamada HTTP síncrona",
-            "Precio y nombre vigentes en cada alta",
-            "El alta depende de la disponibilidad del catálogo",
-            "Sí, si el dato debe estar al día"
-          ],
-          [
-            "Timeouts",
-            "Un servicio lento no cuelga al usuario",
-            "Hay que ajustarlos con mediciones",
-            "Sí, siempre en llamadas de red"
-          ],
-          [
-            "Reintento solo en GET",
-            "Absorbe fallas breves",
-            "Un POST reintentado duplicaría efectos",
-            "Solo para lecturas"
-          ],
-          [
-            "Circuit breaker",
-            "Falla rápido y deja respirar al servicio caído",
-            "Por instancia, no compartido",
-            "Recomendable desde el 2º servicio"
-          ],
-          [
-            "Traza distribuida (traceparent)",
-            "Una traza con los dos servicios",
-            "Exige observabilidad encendida",
-            "Sí, para depurar entre servicios"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Fichas de la etapa 2",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 4",
-          "Circuit breaker + reintento + timeouts"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Con el catálogo caído, agregar responde 503 en milisegundos y login, carrito y pedidos siguen (probado en e2e)."
-          ],
-          [
-            "Lo que NO mejora",
-            "No devuelve datos: solo decide rápido que no se puede. No arregla un servicio lento por diseño."
-          ],
-          [
-            "Cuándo sí",
-            "Cada llamada de red a un servicio propio o ajeno."
-          ],
-          [
-            "Cuándo no",
-            "Llamadas dentro del mismo proceso."
-          ],
-          [
-            "¿Imprescindible?",
-            "Timeouts sí, siempre. Circuito y reintento, cuando la dependencia puede fallar o ser lenta."
-          ],
-          [
-            "Prerrequisitos",
-            "Operaciones idempotentes para reintentar; errores de negocio (404) separados de las fallas."
-          ],
-          [
-            "Costo",
-            "Umbrales a calibrar; más casos de prueba (fallas, aperturas, recuperación)."
-          ],
-          [
-            "En el lab",
-            "CatalogHttpAdapter + 6 pruebas con servidor HTTP real + 4 e2e de falla."
-          ]
-        ]
-      }
-    },
-    {
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 5",
-          "Trazas distribuidas (traceparent + Tempo)"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Un solo traceId recorre navegador, monolito y catálogo: se ve dónde se fue el tiempo."
-          ],
-          [
-            "Lo que NO mejora",
-            "No corrige errores ni mide capacidad; no reemplaza logs ni métricas."
-          ],
-          [
-            "Cuándo sí",
-            "Dos o más servicios en el camino de una petición."
-          ],
-          [
-            "Cuándo no",
-            "Un solo proceso sin llamadas salientes."
-          ],
-          [
-            "¿Imprescindible?",
-            "Muy recomendable al pasar a microservicios."
-          ],
-          [
-            "Prerrequisitos",
-            "Cliente HTTP creado desde el builder de Boot (starter restclient) y un backend de trazas."
-          ],
-          [
-            "Costo",
-            "Algo de CPU y de almacenamiento; configuración de exportación."
-          ],
-          [
-            "En el lab",
-            "Verificado en Tempo con un traceId fijo enviado al borde."
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Etapa 3: el carrito pasa a basket-service y el checkout se reparte",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: el carrito es un servicio con su propia base (basket, rol basket_svc). El monolito de la carpeta 03 queda con usuarios y pedidos y lee el carrito por HTTP al confirmar la compra. Qué no cambió: Render y el monolito del lab 1.",
-        "Decisión central: ya no hay una transacción que cubra pedido y carrito. Se lee el carrito, se crea el pedido (con la clave de idempotencia) en una transacción local y recién después se vacía el carrito con If-Match. Si basket cae antes: 503 sin crear nada. Si falla solo el vaciado: el pedido queda y reintentar con la misma clave lo completa. Detalle en SDD-U4-E3 y ADR-U4-006/007.",
-        "Ventana de inconsistencia documentada: entre crear el pedido y vaciar el carrito ambos existen; se cierra reintentando. Un broker (unidad 11) la cerraría solo.",
-        "Ecosistema: la seguridad repetida en catalog y basket pasó al archetype como opción jwt-resource (servicio que solo valida tokens HS256; PR #64, ADR-015 del ecosistema), con su caso en la matriz de CI."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 3",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-7-u4e3.png",
-        "width_mm": 175,
-        "caption": "Tres servicios, tres bases; el checkout lee y vacía el carrito por red"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 3",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e3.png",
-        "width_mm": 175,
-        "caption": "Orden de los pasos del checkout y ventana de inconsistencia"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 3",
-      "paragraphs": [
-        "basket-service: 68 tests (dominio, caso de uso, controller, JPA con Testcontainers, JWT real, adaptador de catálogo contra HTTP real, contrato OpenAPI). Monolito de 03: 92 tests, con el checkout probado en todos sus caminos de falla y un adaptador del carrito contra un servidor HTTP real.",
-        "e2e: 13 de 14 (el restante, la traza distribuida, se omite sin Grafana): checkout idempotente por el borde; basket caído = 503 rápido, sin pedido, y el reintento con la misma clave funciona al volver; con basket caído siguen login y pedidos. Playwright del lab 1: 14 de 14 por el borde.",
-        "k6 (carrito, 20 usuarios, 30 s): p95 del PUT 151 ms, 0 % de errores, unas 215 peticiones por segundo. No es una prueba de capacidad."
-      ]
-    },
-    {
-      "heading": "Ref card de la etapa 3",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Pieza",
-          "Qué resuelve",
-          "Qué todavía no",
-          "Imprescindible"
-        ],
-        "col_widths_mm": [
-          34,
-          50,
-          52,
-          34
-        ],
-        "rows": [
-          [
-            "Servicio con base propia (basket)",
-            "Despliegue y escala del carrito por separado",
-            "Ya no hay transacción común con los pedidos",
-            "Cuando el carrito cambia o escala distinto"
-          ],
-          [
-            "Checkout: leer, pedido, vaciar",
-            "No se pierde el carrito si algo falla",
-            "Ventana entre pedido y vaciado",
-            "Sí, el orden importa"
-          ],
-          [
-            "Idempotency-Key en el reintento",
-            "Reintentar nunca duplica el pedido",
-            "El cliente tiene que reintentar",
-            "Sí, en pagos y pedidos"
-          ],
-          [
-            "If-Match al vaciar",
-            "No borra un carrito que cambió",
-            "Un 412 deja el carrito como está",
-            "Sí, con escrituras concurrentes"
-          ],
-          [
-            "Tipos propios en ordering",
-            "Sin acoplar el código entre servicios",
-            "Más mapeos",
-            "Sí, para no distribuir el monolito"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Fichas de la etapa 3",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 6",
-          "Checkout repartido con clave idempotente"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Con basket caído el checkout falla rápido sin efectos; con la misma clave se completa al volver (probado en e2e)."
-          ],
-          [
-            "Lo que NO mejora",
-            "No es una transacción: hay una ventana en la que el pedido existe y el carrito aún tiene los ítems."
-          ],
-          [
-            "Cuándo sí",
-            "Dos servicios con bases distintas que deben quedar coherentes sin broker."
-          ],
-          [
-            "Cuándo no",
-            "Si hay broker y eventos: ahí el vaciado es un consumidor."
-          ],
-          [
-            "¿Imprescindible?",
-            "El orden y la clave sí; el reintento automático no (lo hace el cliente)."
-          ],
-          [
-            "Prerrequisitos",
-            "Clave de idempotencia determinística, lectura sin efectos, operación de vaciado condicionada por versión."
-          ],
-          [
-            "Costo",
-            "Más casos de prueba (fallas en cada paso) y un contrato nuevo (DELETE con If-Match)."
-          ],
-          [
-            "En el lab",
-            "CheckoutUseCaseImpl + 12 pruebas unitarias + 4 e2e."
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Etapa 4: los pedidos pasan a ordering-service",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: los pedidos viven en ordering-service (base ordering, rol propio, idempotency_keys propia). El monolito de la carpeta 03 queda solo con identidad (usuarios y login). Qué no cambió: Render y el monolito del lab 1.",
-        "ordering-service se generó con el archetype 2.9.0 usando la opción jwt-resource (primer uso real) y recibió el dominio de pedidos movido sin reescribir. El usuario sale del token; el carrito se pide a basket-service como en la etapa 3.",
-        "Reutilización: la fábrica de errores, la marca @ApiV1 y el handler de validación estaban copiados en tres servicios; se llevaron al starter de errores del ecosistema (PR #65). Detalle en SDD-U4-E4 y ADR-U4-008."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 4",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-8-u4e4.png",
-        "width_mm": 175,
-        "caption": "Cuatro servicios, cuatro bases; el monolito queda con identidad"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 4",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e4.png",
-        "width_mm": 175,
-        "caption": "Cómo nace un servicio: archetype + código movido"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 4",
-      "paragraphs": [
-        "ordering-service: 54 tests (dominio, caso de uso, adaptador del carrito contra HTTP real, JPA con Testcontainers, JWT real, flujo completo con carrito simulado, contrato OpenAPI, reinicio). Monolito de 03: 58 tests (solo identidad).",
-        "e2e: 13 de 14 (la traza se omite sin Grafana). Playwright del lab 1: 14 de 14 por el borde. k6 del carrito (20 usuarios, 30 s): p95 158 ms y 0 % de errores; una primera corrida en frío dio 485 ms y se repitió."
-      ]
-    },
-    {
-      "heading": "Ref card de la etapa 4",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Pieza",
-          "Qué resuelve",
-          "Qué todavía no",
-          "Imprescindible"
-        ],
-        "col_widths_mm": [
-          34,
-          50,
-          52,
-          34
-        ],
-        "rows": [
-          [
-            "Servicio generado por archetype",
-            "Nace con seguridad, base y pruebas de arquitectura",
-            "Hay que mantener el archetype",
-            "Sí, desde el 3er servicio"
-          ],
-          [
-            "Dominio movido sin reescribir",
-            "Riesgo bajo, mismo contrato",
-            "Arrastra decisiones viejas",
-            "Sí, en un strangler"
-          ],
-          [
-            "Idempotencia en la base del servicio",
-            "Cada servicio es dueño de su tabla",
-            "No hay clave global entre servicios",
-            "Sí, con pagos o pedidos"
-          ],
-          [
-            "Extraer tras 3 usos",
-            "Menos copia y más consistencia",
-            "Cambia todos los servicios a la vez",
-            "Sí, cuando duele repetir"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Fichas de la etapa 4",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 7",
-          "Servicio nuevo desde el archetype"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Un servicio protegido y probado se arma en minutos; ArchUnit, Taikai y NullAway pasan desde el primer verify."
-          ],
-          [
-            "Lo que NO mejora",
-            "No escribe el negocio: el dominio hay que moverlo o escribirlo."
-          ],
-          [
-            "Cuándo sí",
-            "Cada servicio nuevo del mismo ecosistema."
-          ],
-          [
-            "Cuándo no",
-            "Un servicio con otra pila o una prueba descartable."
-          ],
-          [
-            "¿Imprescindible?",
-            "No, pero evita copiar y pegar y la deriva entre servicios."
-          ],
-          [
-            "Prerrequisitos",
-            "Archetype publicado y capacidades elegidas (aquí jwt-resource, includeSample=false)."
-          ],
-          [
-            "Costo",
-            "Mantener el archetype y su matriz de pruebas."
-          ],
-          [
-            "En el lab",
-            "ordering-service: generado, 54 tests y e2e verdes."
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Etapa 5: identity firma RS256 y los servicios validan con su clave pública",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: el access token ya no se firma con un secreto compartido. identity lo firma con RS256 (claims iss, aud eshop-api, sub, roles, jti; header typ at+jwt y kid) y publica la clave pública en /.well-known/jwks.json. catalog, basket y ordering la leen, la guardan en cache y rechazan clave ajena, tipo, emisor, audiencia o vencimiento incorrectos. El refresh token sigue HS256 y es interno de identity. Qué no cambió: Render y el monolito del lab 1.",
-        "Rotación: el JWKS publica la clave actual y la pública anterior; ante un kid desconocido el servicio vuelve a pedir el JWKS, así que no hace falta reiniciarlo. En production la clave privada es obligatoria (SIGNING_KEY); sin ella el servicio no arranca.",
-        "Reutilización: la validación se había copiado en tres servicios; se llevó al starter security del ecosistema (modo resource, release 2.11.0, PR #68) y los servicios borraron sus decoders. El archetype jwt-resource ya no genera código de seguridad propio. Detalle en SDD-U4-E5 y ADR-U4-009 (ADR-016 del ecosistema)."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 5",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-9-u4e5.png",
-        "width_mm": 175,
-        "caption": "Solo identity firma; los tres servicios verifican con el JWKS"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 5",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e5.png",
-        "width_mm": 175,
-        "caption": "Orden de los controles al validar un token"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 5",
-      "paragraphs": [
-        "Tests: identity 67, catalog 46, basket 68, ordering 49 (los tres últimos bajaron porque salieron las pruebas de los decoders copiados; ahora las cubre el starter con 26 tests). El archetype con jwt-resource genera un proyecto que compila y pasa 14 tests.",
-        "e2e en serie: 18 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye RS256 con kid, HS256 viejo rechazado en los tres servicios y rotación reiniciando identity. Playwright del lab 1: 14 de 14 por el borde. k6: p95 11 ms y 0 % de errores. CI verde en los PR del lab (#20, #21) y del ecosistema (#68).",
-        "Hallazgos en el camino: el compose tenía un YAML roto (un dos puntos sin comillas) y los archivos e2e en paralelo se pisaban entre sí (uno detiene servicios, otro reinicia identity): se corren en serie. El test de salir tenía una carrera con el clic y se arregló esperando la respuesta del logout."
-      ]
-    },
-    {
-      "heading": "Ref card de la etapa 5",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Pieza",
-          "Qué resuelve",
-          "Qué todavía no",
-          "Imprescindible"
-        ],
-        "col_widths_mm": [
-          34,
-          50,
-          52,
-          34
-        ],
-        "rows": [
-          [
-            "Firma asimétrica RS256 + JWKS",
-            "Solo identity puede emitir tokens; los demás solo verifican",
-            "La clave vive en una variable de entorno, no en un gestor de secretos",
-            "Sí, con más de un servicio"
-          ],
-          [
-            "Rotación con clave anterior",
-            "Cambiar la clave sin cortar sesiones ni reiniciar servicios",
-            "Hay que publicar la anterior hasta que venzan sus tokens",
-            "Sí, en producción"
-          ],
-          [
-            "typ at+jwt y audiencia",
-            "Un token de otro uso o sistema no sirve acá",
-            "Más campos que mantener alineados",
-            "Recomendable"
-          ],
-          [
-            "Modo resource en el starter",
-            "Una sola implementación probada para todos los servicios",
-            "Cambiar el starter toca a todos a la vez",
-            "Sí, tras el 3er servicio"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Fichas de la etapa 5",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 8",
-          "Validar tokens con JWKS"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Ningún servicio guarda secretos; un servicio comprometido no puede falsificar tokens de otros; rotación sin reinicios."
-          ],
-          [
-            "Lo que NO mejora",
-            "No es autorización fina ni revocación inmediata: un token robado sirve hasta que vence."
-          ],
-          [
-            "Cuándo sí",
-            "Más de un servicio que confía en el mismo emisor."
-          ],
-          [
-            "Cuándo no",
-            "Un solo proceso que firma y valida: el secreto compartido alcanza."
-          ],
-          [
-            "¿Imprescindible?",
-            "Sí en cuanto otro equipo o servicio valida tokens; antes es opcional."
-          ],
-          [
-            "Prerrequisitos",
-            "Un emisor que publique el JWKS y relojes razonablemente sincronizados."
-          ],
-          [
-            "Costo",
-            "Pedido de red para la clave (con cache y timeout de 2 s) y gestión de la clave privada."
-          ],
-          [
-            "En el lab",
-            "identity firma, tres servicios validan con el starter 2.11.0; 18 pruebas e2e verdes."
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Etapa 6: ordering publica OrderPlaced y basket vacía el carrito",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: hasta la etapa 5 ordering llamaba por HTTP a basket para vaciar el carrito después de crear el pedido; con basket caído el pedido quedaba con el carrito lleno. Ahora ordering guarda el pedido y el evento OrderPlaced en la misma transacción (tabla outbox_events); un relay lo publica a Kafka (orders.placed.v1, CloudEvents) y basket lo consume: deduplica por ce_id y vacía el carrito solo si sigue en la versión que se pidió. Qué no cambió: Render, el monolito del lab 1 y el contrato HTTP.",
-        "Garantías: el evento sale si y solo si el pedido se confirmó (outbox transaccional); la entrega es al menos una vez, por eso el consumidor es idempotente; con Kafka caído el pedido se crea igual y el carrito se vacía cuando el broker vuelve; un JSON inválido va al dead-letter sin reintentos.",
-        "Ecosistema: starter outbox (2.14.0), sinks Kafka, RabbitMQ y Pub/Sub con el mismo contrato CloudEvents, y en 2.15.x OutboxEvents + EventSpec (publicador tipado), AbstractJsonKafkaListener, error handler por defecto y KafkaTestSupport, para que otros servicios y laboratorios no copien este código. Detalle en SDD-U4-E6 y ADR-U4-010 (ADR-017 del ecosistema)."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 6",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-10-u4e6.png",
-        "width_mm": 175,
-        "caption": "ordering publica por outbox a Kafka; basket consume y vacía el carrito"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 6",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e6.png",
-        "width_mm": 175,
-        "caption": "Outbox transaccional, relay y consumidor idempotente"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 6",
-      "paragraphs": [
-        "Tests: ordering 45 y basket 75 (incluye Kafka real con Testcontainers), cobertura exigida cumplida. En el ecosistema: outbox 17, kafka 33, pubsub 40, testing 21; el archetype con outbox + kafka genera un proyecto que compila y pasa sus pruebas contra un Kafka real.",
-        "e2e en serie contra el compose con Kafka: 19 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye el pedido con Kafka caído (el carrito se vacía al volver el broker) y con basket caído (503 sin crear pedido). Playwright del lab 1: 14 de 14 por el borde. CI verde en los PR del ecosistema (#72, #73, #74).",
-        "Hallazgos en el camino: la revisión de diseño detectó que Pub/Sub ignoraba ce_id y procesaría un reenvío del outbox dos veces (corregido); el relay esperaba el timeout de cada mensaje con el broker caído (ahora corta el lote); y OutboxEvents no se creaba en una app real por el orden de autoconfiguración (2.15.1, detectado al adoptarlo en ordering)."
-      ]
-    },
-    {
-      "heading": "Etapa 6b: pagos y stock, el checkout como saga",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: el pedido ya no se confirma al instante. Nace PENDING y una saga dentro de ordering lo lleva a CONFIRMED o REJECTED: reserva stock (stock-service), cobra (payment-service), confirma el pedido y recién entonces confirma el stock y captura el cobro. Dos servicios nuevos con base propia, idempotentes y a prueba de carrera.",
-        "Fallas: sin stock o tarjeta rechazada deshacen lo hecho en orden inverso (reembolsar, liberar, rechazar con motivo); un servicio caído se reintenta con espera creciente. El paso que confirma el pedido es el punto de no retorno: antes se deshace, después solo se reintenta. El evento OrderPlaced sale al confirmar, así el carrito solo se vacía si el pedido salió.",
-        "Seguridad entre servicios: la saga corre en segundo plano, sin token de usuario; ordering firma un JWT de servicio (scope internal, 60 s) y stock y payment rechazan tokens de usuario. Ecosistema 2.16.0: starter saga-spring-boot-starter e idempotencia con resultado guardado. Detalle en SDD-U4-E6B y ADR-U4-011."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 6b",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-11-u4e6b.png",
-        "width_mm": 175,
-        "caption": "ordering coordina la saga con stock-service y payment-service; el evento sale al confirmar"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 6b",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e6b.png",
-        "width_mm": 175,
-        "caption": "Pasos de la saga, punto de no retorno y compensaciones"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 6b",
-      "paragraphs": [
-        "Tests: starter saga 19 (PostgreSQL real, reloj controlable, dos orquestadores en carrera, lease vencido), stock-service 57 (100 hilos contra stock 50 = exactamente 50 reservas), payment-service 51 (24 hilos, un solo cobro), ordering 57 (saga completa con base real, adaptadores HTTP y JWT de servicio). Cobertura exigida cumplida en todos.",
-        "e2e en serie contra el compose: 20 pasan (pedido feliz, tarjeta rechazada con stock devuelto y carrito conservado, sin stock sin cobro, stock-service caído y recuperación) y Playwright 14/14; el pedido se confirma en unos 350 ms. La integración encontró un bug real del starter (escrituras sin confirmar con el pool en auto-commit apagado): se reprodujo en su test y se corrigió."
-      ]
-    },
-    {
-      "heading": "Etapa 7: API gateway",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: nginx dejó de conocer a cada servicio. Ahora sirve la SPA y reenvía /api y /.well-known a gateway-service (Spring Cloud Gateway WebMVC, Spring Cloud 2026.0.0 sobre Boot 4.2). Las reglas comunes viven ahí: el token se valida en el borde (los servicios lo siguen validando), el checkout tiene límite de 30 por minuto por usuario (429 con Retry-After) y cada servicio tiene su propio circuito y tiempo máximo (503 UPSTREAM_UNAVAILABLE solo en su ruta).",
-        "El gateway no tiene lógica de negocio ni junta respuestas: eso es del BFF (etapa 8). Una respuesta de error que un servicio da a propósito pasa tal cual y no abre el circuito; solo cuentan fallas de conexión y tiempos agotados. Para volver el catálogo al monolito alcanza CATALOG_UPSTREAM=monolith. Sin registro de servicios: los nombres los resuelve el DNS de Docker o Kubernetes. Detalle en SDD-U4-E7 y ADR-U4-012."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 7",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-12-u4e7.png",
-        "width_mm": 175,
-        "caption": "Todo el tráfico de la API pasa por el gateway; nginx solo sirve la SPA"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 7",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e7.png",
-        "width_mm": 175,
-        "caption": "Qué hace el gateway con cada petición y qué respuestas genera él mismo"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 7",
-      "paragraphs": [
-        "Tests: gateway-service 34 (rutas, 401, rutas públicas, límite por usuario, circuito y tiempo máximo, 5xx de negocio que pasa sin abrir el circuito, X-Request-Id sin duplicar). e2e en serie contra el compose: 27 pasan, 1 saltado; Playwright 14/14. El e2e encontró tres defectos que los tests del gateway no veían (el circuito contaba los 503 intencionales del carrito, las rutas públicas validaban un Bearer vencido y X-Request-Id salía duplicado); se corrigieron con test rojo primero. También se subió a 8 los intentos de la saga para aguantar un servicio caído más tiempo."
-      ]
-    },
-    {
-      "heading": "Etapa 8: BFF con GraphQL y gRPC por configuración",
-      "page_break": true,
-      "paragraphs": [
-        "Qué cambió: la pantalla puede pedir por GraphQL solo lo que muestra. bff-service junta catálogo, carrito y pedidos en una consulta (por ejemplo el carrito con el producto de cada línea), degrada por campo (si catalog cae, el producto queda en null con un error UPSTREAM_UNAVAILABLE y el resto responde) y reenvía el token del usuario. Escribir sigue siendo REST. El gateway lo expone en /graphql con el mismo token y circuito.",
-        "Entre ordering y stock la llamada puede ir por REST o por gRPC con una variable (app.clients.stock.transport); el dominio no cambia y el resultado de la saga es el mismo. Medido con k6 (45 s, 8 usuarios): mediana de confirmación del pedido 1,0 s con REST y 0,72 s con gRPC; el tiempo lo domina el sondeo de la saga, así que REST sigue por defecto.",
-        "Ecosistema 2.17.0: starter graphql nuevo, starter grpc ampliado (token, errores, cliente con deadline y reintento), tabla única de errores para REST, GraphQL y gRPC, y capacidades graphql, grpc y saga en el archetype. Detalle en SDD-U4-E8 y ADR-U4-013."
-      ]
-    },
-    {
-      "heading": "Vista general de la etapa 8",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-13-u4e8.png",
-        "width_mm": 175,
-        "caption": "El BFF une las lecturas en GraphQL; ordering llama a stock por REST o gRPC"
-      }
-    },
-    {
-      "heading": "Detalle de la etapa 8",
-      "page_break": true,
-      "image": {
-        "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e8.png",
-        "width_mm": 175,
-        "caption": "Consulta GraphQL del carrito y transporte elegible hacia stock"
-      }
-    },
-    {
-      "heading": "Verificación de la etapa 8",
-      "paragraphs": [
-        "Tests: bff-service 66 (contrato del esquema, token reenviado, una sola pasada por producto, degradación por campo, límites de consulta, introspección apagada en producción), gateway 40, stock-service 77 con servidor gRPC, ordering 69 con la saga completa por REST y por gRPC. Las pruebas gRPC de stock se escribieron después del código: se compensó con 7 mutantes, dos sobrevivían y se agregó el test de límites exactos.",
-        "e2e en serie contra el compose con todas las etapas y Playwright por el borde. Se decidió no migrar la idempotencia del checkout al ejecutor del ecosistema: el pedido evoluciona con la saga y el replay devolvería una foto vieja."
-      ]
-    },
-    {
-      "heading": "Ref card de la etapa 6",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Pieza",
-          "Qué resuelve",
-          "Qué todavía no",
-          "Imprescindible"
-        ],
-        "col_widths_mm": [
-          34,
-          50,
-          52,
-          34
-        ],
-        "rows": [
-          [
-            "Outbox transaccional",
-            "Pedido y evento se guardan juntos: no hay evento sin pedido ni pedido sin evento",
-            "Latencia de ~0,5 s (poll) y una tabla más que mantener",
-            "Sí, si hay base y broker"
-          ],
-          [
-            "Consumidor idempotente (ce_id)",
-            "Una entrega repetida no repite el efecto",
-            "La clave dura 10 min en memoria; con varias réplicas hace falta el store JDBC",
-            "Sí con entrega al menos una vez"
-          ],
-          [
-            "Dead-letter y reintentos",
-            "Un mensaje malo no bloquea el resto",
-            "Hay que mirar el topic -dlq a mano",
-            "Sí en producción"
-          ],
-          [
-            "EventSpec + OutboxEvents",
-            "Declarar un evento en 3 líneas, mismo id ante reintentos",
-            "Solo JSON; otros formatos piden un PayloadSerializer",
-            "Recomendable"
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Fichas de la etapa 6",
-      "page_break": true,
-      "table": {
-        "headers": [
-          "Ficha 9",
-          "Outbox transaccional + consumidor idempotente"
-        ],
-        "col_widths_mm": [
-          34,
-          136
-        ],
-        "rows": [
-          [
-            "Beneficios",
-            "Desacopla ordering de basket: con uno caído el otro sigue; no se pierde ni se inventa ningún evento."
-          ],
-          [
-            "Lo que NO mejora",
-            "Los datos quedan consistentes al final (eventual), no al instante; no da orden global entre eventos de distintas claves."
-          ],
-          [
-            "Cuándo sí",
-            "Una operación que debe avisar a otro servicio sin una transacción distribuida."
-          ],
-          [
-            "Cuándo no",
-            "Si el otro servicio debe responder antes de contestar al usuario (ahí va HTTP con resiliencia)."
-          ],
-          [
-            "¿Imprescindible?",
-            "Sí cuando el aviso no puede perderse; si perderlo es aceptable, publicar directo alcanza."
-          ],
-          [
-            "Prerrequisitos",
-            "Base transaccional, un broker y consumidores que toleren duplicados."
-          ],
-          [
-            "Costo",
-            "Una tabla, un relay y un broker más para operar."
-          ],
-          [
-            "En el lab",
-            "ordering escribe en outbox_events, el relay publica a Kafka y basket consume con AbstractJsonKafkaListener."
-          ]
-        ]
-      }
-    },
-    {
-      "heading": "Análisis previo a eventos: qué se decidió",
-      "page_break": true,
-      "paragraphs": [
-        "Antes de seguir se hizo un análisis con siete agentes (docs/ANALISIS-ECOSISTEMA-Y-EVENT-DRIVEN.md) para no escribir código que luego se borre. Conclusiones: el broker es elegible por servicio (Kafka o RabbitMQ; Pub/Sub en GCP); outbox transaccional en cada base con relé por sondeo; eventos CloudEvents con tipo versionado; consumidores idempotentes por el id del evento; saga orquestada para el checkout con pagos y stock; solo después gateway, BFF y GraphQL.",
-        "Orden acordado: starter de testing (2.12.0), spike de Spring Modulith contra outbox propio, y recién entonces outbox, idempotencia con resultado y saga en el ecosistema y en el archetype. Decisiones en ADR-U4-009 y ADR-U4-010 del lab y ADR-016/017 del ecosistema."
-      ]
-    }
-  ]
+ "title": "Historial de arquitectura — unidad 4 (microservicios, eShop)",
+ "subtitle": "Etapas 1 a 11: servicios, borde nginx, RS256 + JWKS, eventos por outbox, saga, gateway, BFF, lecturas sin N+1, RabbitMQ con alta disponibilidad, caché híbrida y saga observable, solo local · 2026-12-18",
+ "output": "Historial-arquitectura-unidad-4",
+ "sections": [
+  {
+   "heading": "1. Resumen y hoja de ruta",
+   "paragraphs": [
+    "La unidad 4 parte el monolito modular de la unidad 1 con el patrón Strangler Fig: se saca una capacidad por vez detrás de una entrada única y se puede volver atrás. Cada etapa se prueba en local con Docker Compose; Render sigue con el monolito."
+   ],
+   "table": {
+    "headers": [
+     "Etapa",
+     "Contenido",
+     "Estado"
+    ],
+    "col_widths_mm": [
+     18,
+     120,
+     32
+    ],
+    "rows": [
+     [
+      "1",
+      "catalog-service con base propia + borde nginx (strangler, rollback)",
+      "Hecha"
+     ],
+     [
+      "2",
+      "basket llama a catalog por red (timeouts, reintentos en GET, circuit breaker, trazas)",
+      "Hecha"
+     ],
+     [
+      "3",
+      "basket-service y checkout repartido (reintento idempotente); opción jwt-resource del archetype",
+      "Hecha"
+     ],
+     [
+      "4",
+      "ordering-service; el monolito queda solo con identity",
+      "Hecha"
+     ],
+     [
+      "5",
+      "identity firma RS256 y publica JWKS",
+      "Hecha"
+     ],
+     [
+      "6",
+      "Eventos: OrderPlaced por outbox a Kafka; basket vacía el carrito",
+      "Hecha"
+     ],
+     [
+      "6b",
+      "Pagos y stock: stock-service y payment-service; el checkout es una saga (pedido PENDING → CONFIRMED/REJECTED)",
+      "Hecha"
+     ],
+     [
+      "7",
+      "API gateway (Spring Cloud Gateway) detrás de nginx; discovery como ADR",
+      "Hecha"
+     ],
+     [
+      "8",
+      "BFF, aggregator, GraphQL, gRPC (cuando haya un cliente que lo pida)",
+      "Hecha"
+     ]
+    ]
+   },
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-5-u4e1.png",
+    "width_mm": 175,
+    "caption": "Vista general de la etapa 1"
+   }
+  },
+  {
+   "heading": "2. Decisiones de la etapa 1: pros y contras",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Decisión",
+     "Pros",
+     "Contras / riesgo"
+    ],
+    "col_widths_mm": [
+     40,
+     65,
+     65
+    ],
+    "rows": [
+     [
+      "Borde nginx (ADR-U4-001)",
+      "Ya conocido; ruteo por ruta; volver atrás con una variable",
+      "Punto único de falla; sin filtros de negocio (llegan con el gateway en E6)"
+     ],
+     [
+      "Base propia + kernel copiado + seed duplicado (ADR-U4-002)",
+      "Datos aislados (probado); sin jar compartido que acople despliegues",
+      "Duplicación de clases y del seed hasta E2"
+     ],
+     [
+      "HS256 compartido, validación local (ADR-U4-003)",
+      "Sin llamar a identity en cada petición; 15 líneas",
+      "Quien conoce el secreto puede emitir tokens; salida: RS256/JWKS en E5"
+     ],
+     [
+      "Catalog primero",
+      "Solo lectura, sin dependencias, el de más tráfico",
+      "Basket todavía lee su propia copia hasta E2"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "3. Desafíos y cómo se resolvieron",
+   "table": {
+    "headers": [
+     "Desafío",
+     "Cómo se resolvió"
+    ],
+    "col_widths_mm": [
+     75,
+     95
+    ],
+    "rows": [
+     [
+      "El rol de base llamado catalog quedó primero en el search_path y Flyway guardó su historial en el schema catalog (falló el segundo arranque)",
+      "Rol catalog_svc y default-schema public"
+     ],
+     [
+      "La imagen del monolito no sirve la SPA (en Render es un Static Site)",
+      "El borde sirve el build del front del lab 1, sin tocar 01-monolito"
+     ],
+     [
+      "Un test de arquitectura apuntaba a una clase inexistente y se omitía sin avisar",
+      "Corregido en Taskfile del lab 1 (commit aparte)"
+     ],
+     [
+      "La primera medición con k6 mostró p95 de 274 ms",
+      "Era la JVM fría; tibio: 12,8 ms contra 10,1 ms del monolito"
+     ],
+     [
+      "El e2e de aislamiento podía pasar por contraseña errónea",
+      "Control positivo: el mismo usuario entra a su base y es rechazado en la del monolito"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "4. Verificación",
+   "paragraphs": [
+    "Servicio (mvn verify): 39 tests en verde y cobertura mínima de CLAUDE.md (dominio 90, application 80, infraestructura 60, api 70).",
+    "e2e del lab 1 sin copiarlos, contra el borde: 14 de 14. e2e de la etapa (strangler, 401, X-Request-Id, paridad de JSON, rollback, aislamiento de datos y de fallas): 9 de 9.",
+    "k6 (20 usuarios, 30 s): monolito mediana 4,4 ms y p95 10,1 ms; catalog-service mediana 4,5 ms y p95 12,8 ms; 0 errores. Es una prueba de no degradación, no de capacidad: el sleep fija el ritmo (~186 pet/s en ambos). La meta numérica real se mide en la etapa 2."
+   ]
+  },
+  {
+   "heading": "5. Detalle del servicio",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e1.png",
+    "width_mm": 175,
+    "caption": "Capas, seguridad y datos de catalog-service"
+   }
+  },
+  {
+   "heading": "6. Ref card: resumen de cada pieza",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Microservicio (catalog)",
+      "Despliegue y escala independientes de una capacidad",
+      "Si cae, esa pantalla falla; más piezas que operar",
+      "Solo si el equipo o la carga lo piden"
+     ],
+     [
+      "Strangler Fig + borde",
+      "Migrar sin big bang; volver atrás",
+      "Un solo borde es punto único de falla",
+      "Sí, para migrar con riesgo bajo"
+     ],
+     [
+      "Base por servicio",
+      "Aislar datos y cambios de esquema",
+      "Sin joins entre servicios; datos duplicados temporales",
+      "Sí: sin esto no hay independencia"
+     ],
+     [
+      "Validación local del token",
+      "Sin dependencia de identity por petición",
+      "Secreto compartido (HS256)",
+      "Sí, con RS256 al crecer"
+     ],
+     [
+      "Kernel copiado",
+      "Sin acoplar despliegues",
+      "Duplicación de clases chicas",
+      "Depende: copiar mientras sea chico"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "7. Fichas",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 1",
+     "Microservicio con base propia (catalog-service)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Se despliega, escala y falla solo; su base no la toca nadie más (probado con roles distintos)."
+     ],
+     [
+      "Lo que NO mejora",
+      "No acelera nada por sí mismo: suma un salto de red y más piezas. No arregla acoplamientos dentro del dominio."
+     ],
+     [
+      "Cuándo sí",
+      "Una capacidad con carga o ritmo de cambio distinto, o un equipo que la posee."
+     ],
+     [
+      "Cuándo no",
+      "Equipo chico sin esos dolores; el monolito modular ya da límites claros."
+     ],
+     [
+      "¿Imprescindible?",
+      "No. Es una decisión de costo/beneficio, no un destino."
+     ],
+     [
+      "Prerrequisitos",
+      "Monolito modular con límites reales, contrato escrito, automatización de despliegue y observabilidad."
+     ],
+     [
+      "Costo",
+      "Más procesos, bases, imágenes y red; pruebas entre servicios."
+     ],
+     [
+      "En el lab",
+      "catalog-service (39 tests) + compose + e2e; ver SDD-U4-E1."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 2",
+     "Strangler Fig con borde nginx"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Migra una ruta por vez y vuelve atrás cambiando una variable."
+     ],
+     [
+      "Lo que NO mejora",
+      "No hace resiliente al borde (único); no valida identidad."
+     ],
+     [
+      "Cuándo sí",
+      "Hay un monolito en producción que no se puede reescribir de golpe."
+     ],
+     [
+      "Cuándo no",
+      "Sistema nuevo desde cero o muy chico."
+     ],
+     [
+      "¿Imprescindible?",
+      "No, pero es la forma de menor riesgo de migrar."
+     ],
+     [
+      "Prerrequisitos",
+      "Una entrada única por la que pase todo el tráfico; contrato estable de la ruta."
+     ],
+     [
+      "Costo",
+      "Una pieza más en el camino de cada petición; mantener los dos destinos hasta retirar el viejo."
+     ],
+     [
+      "En el lab",
+      "Ruteo por ruta, X-Upstream, rollback y paridad de JSON probados."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 3",
+     "Validación local del token (resource server, HS256)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Cada servicio se protege solo; no depende de identity por petición."
+     ],
+     [
+      "Lo que NO mejora",
+      "El secreto compartido permite emitir tokens a quien lo conozca: más servicios, más riesgo."
+     ],
+     [
+      "Cuándo sí",
+      "Pocos servicios y un solo emisor, en local o entorno controlado."
+     ],
+     [
+      "Cuándo no",
+      "Varios equipos o servicios externos: usar clave pública (RS256/JWKS)."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí validar en cada servicio; el algoritmo puede cambiar."
+     ],
+     [
+      "Prerrequisitos",
+      "Secreto fuera del repo; emisor y vencimiento verificados; refresh que no sirva como access."
+     ],
+     [
+      "Costo",
+      "Rotar el secreto implica reiniciar todos los servicios."
+     ],
+     [
+      "En el lab",
+      "Probado: sin token, vencido, otro secreto y otro emisor dan 401."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 2: el carrito llama al catálogo por red",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: agregar al carrito consulta a catalog-service por HTTP; el monolito de la carpeta 03 ya no tiene catálogo, ni Redis, ni el schema catalog. Qué no cambió: Render y el monolito del lab 1.",
+    "Decisiones: timeouts de 1 s y 2 s, reintento solo en lecturas (GET), circuit breaker que ignora los 404, y 503 CATALOG_UNAVAILABLE con Retry-After si el catálogo cae. Detalle en SDD-U4-E2 y ADR-U4-004/005.",
+    "Ecosistema (release 2.8.0): el starter httpclient ahora usa el builder de Boot (traceparent), timeouts y reenvío opcional del token; resilience trae AspectJ y su receta quedó probada (ADR-014 del ecosistema)."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 2",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-6-u4e2.png",
+    "width_mm": 175,
+    "caption": "Basket consulta a catalog por red; trazas en Tempo"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 2",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e2.png",
+    "width_mm": 175,
+    "caption": "Puerto, adaptador y resiliencia"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 2",
+   "paragraphs": [
+    "catalog-service: 46 tests (+7, el endpoint por id). Monolito de 03: 119 tests, incluido un adaptador probado contra un servidor HTTP real (mapeo, 404 sin reintento, reintento, circuito que abre y deja de llamar, timeout, token reenviado).",
+    "e2e: 10 de 10 (agregar con catálogo real, 404, traza distribuida en Tempo, catálogo caído = 503 rápido y el resto sigue, circuito abierto responde de inmediato, recuperación). Playwright del lab 1: 14 de 14 sobre la nueva arquitectura.",
+    "k6 (agregar al carrito, 20 usuarios, 30 s, con trazas encendidas): mediana 63 ms, p95 160 ms, 0 % de errores. Incluye escritura en base y la llamada de red; no es una prueba de capacidad."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 2",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Llamada HTTP síncrona",
+      "Precio y nombre vigentes en cada alta",
+      "El alta depende de la disponibilidad del catálogo",
+      "Sí, si el dato debe estar al día"
+     ],
+     [
+      "Timeouts",
+      "Un servicio lento no cuelga al usuario",
+      "Hay que ajustarlos con mediciones",
+      "Sí, siempre en llamadas de red"
+     ],
+     [
+      "Reintento solo en GET",
+      "Absorbe fallas breves",
+      "Un POST reintentado duplicaría efectos",
+      "Solo para lecturas"
+     ],
+     [
+      "Circuit breaker",
+      "Falla rápido y deja respirar al servicio caído",
+      "Por instancia, no compartido",
+      "Recomendable desde el 2º servicio"
+     ],
+     [
+      "Traza distribuida (traceparent)",
+      "Una traza con los dos servicios",
+      "Exige observabilidad encendida",
+      "Sí, para depurar entre servicios"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 2",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 4",
+     "Circuit breaker + reintento + timeouts"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Con el catálogo caído, agregar responde 503 en milisegundos y login, carrito y pedidos siguen (probado en e2e)."
+     ],
+     [
+      "Lo que NO mejora",
+      "No devuelve datos: solo decide rápido que no se puede. No arregla un servicio lento por diseño."
+     ],
+     [
+      "Cuándo sí",
+      "Cada llamada de red a un servicio propio o ajeno."
+     ],
+     [
+      "Cuándo no",
+      "Llamadas dentro del mismo proceso."
+     ],
+     [
+      "¿Imprescindible?",
+      "Timeouts sí, siempre. Circuito y reintento, cuando la dependencia puede fallar o ser lenta."
+     ],
+     [
+      "Prerrequisitos",
+      "Operaciones idempotentes para reintentar; errores de negocio (404) separados de las fallas."
+     ],
+     [
+      "Costo",
+      "Umbrales a calibrar; más casos de prueba (fallas, aperturas, recuperación)."
+     ],
+     [
+      "En el lab",
+      "CatalogHttpAdapter + 6 pruebas con servidor HTTP real + 4 e2e de falla."
+     ]
+    ]
+   }
+  },
+  {
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 5",
+     "Trazas distribuidas (traceparent + Tempo)"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Un solo traceId recorre navegador, monolito y catálogo: se ve dónde se fue el tiempo."
+     ],
+     [
+      "Lo que NO mejora",
+      "No corrige errores ni mide capacidad; no reemplaza logs ni métricas."
+     ],
+     [
+      "Cuándo sí",
+      "Dos o más servicios en el camino de una petición."
+     ],
+     [
+      "Cuándo no",
+      "Un solo proceso sin llamadas salientes."
+     ],
+     [
+      "¿Imprescindible?",
+      "Muy recomendable al pasar a microservicios."
+     ],
+     [
+      "Prerrequisitos",
+      "Cliente HTTP creado desde el builder de Boot (starter restclient) y un backend de trazas."
+     ],
+     [
+      "Costo",
+      "Algo de CPU y de almacenamiento; configuración de exportación."
+     ],
+     [
+      "En el lab",
+      "Verificado en Tempo con un traceId fijo enviado al borde."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 3: el carrito pasa a basket-service y el checkout se reparte",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: el carrito es un servicio con su propia base (basket, rol basket_svc). El monolito de la carpeta 03 queda con usuarios y pedidos y lee el carrito por HTTP al confirmar la compra. Qué no cambió: Render y el monolito del lab 1.",
+    "Decisión central: ya no hay una transacción que cubra pedido y carrito. Se lee el carrito, se crea el pedido (con la clave de idempotencia) en una transacción local y recién después se vacía el carrito con If-Match. Si basket cae antes: 503 sin crear nada. Si falla solo el vaciado: el pedido queda y reintentar con la misma clave lo completa. Detalle en SDD-U4-E3 y ADR-U4-006/007.",
+    "Ventana de inconsistencia documentada: entre crear el pedido y vaciar el carrito ambos existen; se cierra reintentando. Un broker (unidad 11) la cerraría solo.",
+    "Ecosistema: la seguridad repetida en catalog y basket pasó al archetype como opción jwt-resource (servicio que solo valida tokens HS256; PR #64, ADR-015 del ecosistema), con su caso en la matriz de CI."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 3",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-7-u4e3.png",
+    "width_mm": 175,
+    "caption": "Tres servicios, tres bases; el checkout lee y vacía el carrito por red"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 3",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e3.png",
+    "width_mm": 175,
+    "caption": "Orden de los pasos del checkout y ventana de inconsistencia"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 3",
+   "paragraphs": [
+    "basket-service: 68 tests (dominio, caso de uso, controller, JPA con Testcontainers, JWT real, adaptador de catálogo contra HTTP real, contrato OpenAPI). Monolito de 03: 92 tests, con el checkout probado en todos sus caminos de falla y un adaptador del carrito contra un servidor HTTP real.",
+    "e2e: 13 de 14 (el restante, la traza distribuida, se omite sin Grafana): checkout idempotente por el borde; basket caído = 503 rápido, sin pedido, y el reintento con la misma clave funciona al volver; con basket caído siguen login y pedidos. Playwright del lab 1: 14 de 14 por el borde.",
+    "k6 (carrito, 20 usuarios, 30 s): p95 del PUT 151 ms, 0 % de errores, unas 215 peticiones por segundo. No es una prueba de capacidad."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 3",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Servicio con base propia (basket)",
+      "Despliegue y escala del carrito por separado",
+      "Ya no hay transacción común con los pedidos",
+      "Cuando el carrito cambia o escala distinto"
+     ],
+     [
+      "Checkout: leer, pedido, vaciar",
+      "No se pierde el carrito si algo falla",
+      "Ventana entre pedido y vaciado",
+      "Sí, el orden importa"
+     ],
+     [
+      "Idempotency-Key en el reintento",
+      "Reintentar nunca duplica el pedido",
+      "El cliente tiene que reintentar",
+      "Sí, en pagos y pedidos"
+     ],
+     [
+      "If-Match al vaciar",
+      "No borra un carrito que cambió",
+      "Un 412 deja el carrito como está",
+      "Sí, con escrituras concurrentes"
+     ],
+     [
+      "Tipos propios en ordering",
+      "Sin acoplar el código entre servicios",
+      "Más mapeos",
+      "Sí, para no distribuir el monolito"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 3",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 6",
+     "Checkout repartido con clave idempotente"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Con basket caído el checkout falla rápido sin efectos; con la misma clave se completa al volver (probado en e2e)."
+     ],
+     [
+      "Lo que NO mejora",
+      "No es una transacción: hay una ventana en la que el pedido existe y el carrito aún tiene los ítems."
+     ],
+     [
+      "Cuándo sí",
+      "Dos servicios con bases distintas que deben quedar coherentes sin broker."
+     ],
+     [
+      "Cuándo no",
+      "Si hay broker y eventos: ahí el vaciado es un consumidor."
+     ],
+     [
+      "¿Imprescindible?",
+      "El orden y la clave sí; el reintento automático no (lo hace el cliente)."
+     ],
+     [
+      "Prerrequisitos",
+      "Clave de idempotencia determinística, lectura sin efectos, operación de vaciado condicionada por versión."
+     ],
+     [
+      "Costo",
+      "Más casos de prueba (fallas en cada paso) y un contrato nuevo (DELETE con If-Match)."
+     ],
+     [
+      "En el lab",
+      "CheckoutUseCaseImpl + 12 pruebas unitarias + 4 e2e."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 4: los pedidos pasan a ordering-service",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: los pedidos viven en ordering-service (base ordering, rol propio, idempotency_keys propia). El monolito de la carpeta 03 queda solo con identidad (usuarios y login). Qué no cambió: Render y el monolito del lab 1.",
+    "ordering-service se generó con el archetype 2.9.0 usando la opción jwt-resource (primer uso real) y recibió el dominio de pedidos movido sin reescribir. El usuario sale del token; el carrito se pide a basket-service como en la etapa 3.",
+    "Reutilización: la fábrica de errores, la marca @ApiV1 y el handler de validación estaban copiados en tres servicios; se llevaron al starter de errores del ecosistema (PR #65). Detalle en SDD-U4-E4 y ADR-U4-008."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 4",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-8-u4e4.png",
+    "width_mm": 175,
+    "caption": "Cuatro servicios, cuatro bases; el monolito queda con identidad"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 4",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e4.png",
+    "width_mm": 175,
+    "caption": "Cómo nace un servicio: archetype + código movido"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 4",
+   "paragraphs": [
+    "ordering-service: 54 tests (dominio, caso de uso, adaptador del carrito contra HTTP real, JPA con Testcontainers, JWT real, flujo completo con carrito simulado, contrato OpenAPI, reinicio). Monolito de 03: 58 tests (solo identidad).",
+    "e2e: 13 de 14 (la traza se omite sin Grafana). Playwright del lab 1: 14 de 14 por el borde. k6 del carrito (20 usuarios, 30 s): p95 158 ms y 0 % de errores; una primera corrida en frío dio 485 ms y se repitió."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 4",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Servicio generado por archetype",
+      "Nace con seguridad, base y pruebas de arquitectura",
+      "Hay que mantener el archetype",
+      "Sí, desde el 3er servicio"
+     ],
+     [
+      "Dominio movido sin reescribir",
+      "Riesgo bajo, mismo contrato",
+      "Arrastra decisiones viejas",
+      "Sí, en un strangler"
+     ],
+     [
+      "Idempotencia en la base del servicio",
+      "Cada servicio es dueño de su tabla",
+      "No hay clave global entre servicios",
+      "Sí, con pagos o pedidos"
+     ],
+     [
+      "Extraer tras 3 usos",
+      "Menos copia y más consistencia",
+      "Cambia todos los servicios a la vez",
+      "Sí, cuando duele repetir"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 4",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 7",
+     "Servicio nuevo desde el archetype"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Un servicio protegido y probado se arma en minutos; ArchUnit, Taikai y NullAway pasan desde el primer verify."
+     ],
+     [
+      "Lo que NO mejora",
+      "No escribe el negocio: el dominio hay que moverlo o escribirlo."
+     ],
+     [
+      "Cuándo sí",
+      "Cada servicio nuevo del mismo ecosistema."
+     ],
+     [
+      "Cuándo no",
+      "Un servicio con otra pila o una prueba descartable."
+     ],
+     [
+      "¿Imprescindible?",
+      "No, pero evita copiar y pegar y la deriva entre servicios."
+     ],
+     [
+      "Prerrequisitos",
+      "Archetype publicado y capacidades elegidas (aquí jwt-resource, includeSample=false)."
+     ],
+     [
+      "Costo",
+      "Mantener el archetype y su matriz de pruebas."
+     ],
+     [
+      "En el lab",
+      "ordering-service: generado, 54 tests y e2e verdes."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 5: identity firma RS256 y los servicios validan con su clave pública",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: el access token ya no se firma con un secreto compartido. identity lo firma con RS256 (claims iss, aud eshop-api, sub, roles, jti; header typ at+jwt y kid) y publica la clave pública en /.well-known/jwks.json. catalog, basket y ordering la leen, la guardan en cache y rechazan clave ajena, tipo, emisor, audiencia o vencimiento incorrectos. El refresh token sigue HS256 y es interno de identity. Qué no cambió: Render y el monolito del lab 1.",
+    "Rotación: el JWKS publica la clave actual y la pública anterior; ante un kid desconocido el servicio vuelve a pedir el JWKS, así que no hace falta reiniciarlo. En production la clave privada es obligatoria (SIGNING_KEY); sin ella el servicio no arranca.",
+    "Reutilización: la validación se había copiado en tres servicios; se llevó al starter security del ecosistema (modo resource, release 2.11.0, PR #68) y los servicios borraron sus decoders. El archetype jwt-resource ya no genera código de seguridad propio. Detalle en SDD-U4-E5 y ADR-U4-009 (ADR-016 del ecosistema)."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 5",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-9-u4e5.png",
+    "width_mm": 175,
+    "caption": "Solo identity firma; los tres servicios verifican con el JWKS"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 5",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e5.png",
+    "width_mm": 175,
+    "caption": "Orden de los controles al validar un token"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 5",
+   "paragraphs": [
+    "Tests: identity 67, catalog 46, basket 68, ordering 49 (los tres últimos bajaron porque salieron las pruebas de los decoders copiados; ahora las cubre el starter con 26 tests). El archetype con jwt-resource genera un proyecto que compila y pasa 14 tests.",
+    "e2e en serie: 18 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye RS256 con kid, HS256 viejo rechazado en los tres servicios y rotación reiniciando identity. Playwright del lab 1: 14 de 14 por el borde. k6: p95 11 ms y 0 % de errores. CI verde en los PR del lab (#20, #21) y del ecosistema (#68).",
+    "Hallazgos en el camino: el compose tenía un YAML roto (un dos puntos sin comillas) y los archivos e2e en paralelo se pisaban entre sí (uno detiene servicios, otro reinicia identity): se corren en serie. El test de salir tenía una carrera con el clic y se arregló esperando la respuesta del logout."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 5",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Firma asimétrica RS256 + JWKS",
+      "Solo identity puede emitir tokens; los demás solo verifican",
+      "La clave vive en una variable de entorno, no en un gestor de secretos",
+      "Sí, con más de un servicio"
+     ],
+     [
+      "Rotación con clave anterior",
+      "Cambiar la clave sin cortar sesiones ni reiniciar servicios",
+      "Hay que publicar la anterior hasta que venzan sus tokens",
+      "Sí, en producción"
+     ],
+     [
+      "typ at+jwt y audiencia",
+      "Un token de otro uso o sistema no sirve acá",
+      "Más campos que mantener alineados",
+      "Recomendable"
+     ],
+     [
+      "Modo resource en el starter",
+      "Una sola implementación probada para todos los servicios",
+      "Cambiar el starter toca a todos a la vez",
+      "Sí, tras el 3er servicio"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 5",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 8",
+     "Validar tokens con JWKS"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Ningún servicio guarda secretos; un servicio comprometido no puede falsificar tokens de otros; rotación sin reinicios."
+     ],
+     [
+      "Lo que NO mejora",
+      "No es autorización fina ni revocación inmediata: un token robado sirve hasta que vence."
+     ],
+     [
+      "Cuándo sí",
+      "Más de un servicio que confía en el mismo emisor."
+     ],
+     [
+      "Cuándo no",
+      "Un solo proceso que firma y valida: el secreto compartido alcanza."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí en cuanto otro equipo o servicio valida tokens; antes es opcional."
+     ],
+     [
+      "Prerrequisitos",
+      "Un emisor que publique el JWKS y relojes razonablemente sincronizados."
+     ],
+     [
+      "Costo",
+      "Pedido de red para la clave (con cache y timeout de 2 s) y gestión de la clave privada."
+     ],
+     [
+      "En el lab",
+      "identity firma, tres servicios validan con el starter 2.11.0; 18 pruebas e2e verdes."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 6: ordering publica OrderPlaced y basket vacía el carrito",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: hasta la etapa 5 ordering llamaba por HTTP a basket para vaciar el carrito después de crear el pedido; con basket caído el pedido quedaba con el carrito lleno. Ahora ordering guarda el pedido y el evento OrderPlaced en la misma transacción (tabla outbox_events); un relay lo publica a Kafka (orders.placed.v1, CloudEvents) y basket lo consume: deduplica por ce_id y vacía el carrito solo si sigue en la versión que se pidió. Qué no cambió: Render, el monolito del lab 1 y el contrato HTTP.",
+    "Garantías: el evento sale si y solo si el pedido se confirmó (outbox transaccional); la entrega es al menos una vez, por eso el consumidor es idempotente; con Kafka caído el pedido se crea igual y el carrito se vacía cuando el broker vuelve; un JSON inválido va al dead-letter sin reintentos.",
+    "Ecosistema: starter outbox (2.14.0), sinks Kafka, RabbitMQ y Pub/Sub con el mismo contrato CloudEvents, y en 2.15.x OutboxEvents + EventSpec (publicador tipado), AbstractJsonKafkaListener, error handler por defecto y KafkaTestSupport, para que otros servicios y laboratorios no copien este código. Detalle en SDD-U4-E6 y ADR-U4-010 (ADR-017 del ecosistema)."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 6",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-10-u4e6.png",
+    "width_mm": 175,
+    "caption": "ordering publica por outbox a Kafka; basket consume y vacía el carrito"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 6",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e6.png",
+    "width_mm": 175,
+    "caption": "Outbox transaccional, relay y consumidor idempotente"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 6",
+   "paragraphs": [
+    "Tests: ordering 45 y basket 75 (incluye Kafka real con Testcontainers), cobertura exigida cumplida. En el ecosistema: outbox 17, kafka 33, pubsub 40, testing 21; el archetype con outbox + kafka genera un proyecto que compila y pasa sus pruebas contra un Kafka real.",
+    "e2e en serie contra el compose con Kafka: 19 pasan, 0 fallan, 1 se omite (la traza necesita Grafana); incluye el pedido con Kafka caído (el carrito se vacía al volver el broker) y con basket caído (503 sin crear pedido). Playwright del lab 1: 14 de 14 por el borde. CI verde en los PR del ecosistema (#72, #73, #74).",
+    "Hallazgos en el camino: la revisión de diseño detectó que Pub/Sub ignoraba ce_id y procesaría un reenvío del outbox dos veces (corregido); el relay esperaba el timeout de cada mensaje con el broker caído (ahora corta el lote); y OutboxEvents no se creaba en una app real por el orden de autoconfiguración (2.15.1, detectado al adoptarlo en ordering)."
+   ]
+  },
+  {
+   "heading": "Etapa 6b: pagos y stock, el checkout como saga",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: el pedido ya no se confirma al instante. Nace PENDING y una saga dentro de ordering lo lleva a CONFIRMED o REJECTED: reserva stock (stock-service), cobra (payment-service), confirma el pedido y recién entonces confirma el stock y captura el cobro. Dos servicios nuevos con base propia, idempotentes y a prueba de carrera.",
+    "Fallas: sin stock o tarjeta rechazada deshacen lo hecho en orden inverso (reembolsar, liberar, rechazar con motivo); un servicio caído se reintenta con espera creciente. El paso que confirma el pedido es el punto de no retorno: antes se deshace, después solo se reintenta. El evento OrderPlaced sale al confirmar, así el carrito solo se vacía si el pedido salió.",
+    "Seguridad entre servicios: la saga corre en segundo plano, sin token de usuario; ordering firma un JWT de servicio (scope internal, 60 s) y stock y payment rechazan tokens de usuario. Ecosistema 2.16.0: starter saga-spring-boot-starter e idempotencia con resultado guardado. Detalle en SDD-U4-E6B y ADR-U4-011."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 6b",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-11-u4e6b.png",
+    "width_mm": 175,
+    "caption": "ordering coordina la saga con stock-service y payment-service; el evento sale al confirmar"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 6b",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e6b.png",
+    "width_mm": 175,
+    "caption": "Pasos de la saga, punto de no retorno y compensaciones"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 6b",
+   "paragraphs": [
+    "Tests: starter saga 19 (PostgreSQL real, reloj controlable, dos orquestadores en carrera, lease vencido), stock-service 57 (100 hilos contra stock 50 = exactamente 50 reservas), payment-service 51 (24 hilos, un solo cobro), ordering 57 (saga completa con base real, adaptadores HTTP y JWT de servicio). Cobertura exigida cumplida en todos.",
+    "e2e en serie contra el compose: 20 pasan (pedido feliz, tarjeta rechazada con stock devuelto y carrito conservado, sin stock sin cobro, stock-service caído y recuperación) y Playwright 14/14; el pedido se confirma en unos 350 ms. La integración encontró un bug real del starter (escrituras sin confirmar con el pool en auto-commit apagado): se reprodujo en su test y se corrigió."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 6b",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Saga orquestada del checkout",
+      "El pedido reserva stock y cobra en pasos; si uno falla, se compensa lo anterior",
+      "Consistencia eventual: durante la saga hay estados intermedios visibles",
+      "Sí, si una operación toca varios servicios con datos propios"
+     ],
+     [
+      "Paso con compensación",
+      "Cada paso sabe deshacerse (liberar stock, reembolsar)",
+      "El paso y su compensación deben ser idempotentes",
+      "Sí"
+     ],
+     [
+      "Estado de la saga en la base",
+      "Sobrevive a un reinicio y se retoma",
+      "Una tabla más y un trabajador que la recorre",
+      "Sí"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 6b",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha E6b",
+     "Saga orquestada del checkout"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Evita una transacción distribuida: cada servicio decide sobre sus datos y se compensa si algo falla."
+     ],
+     [
+      "Lo que NO mejora",
+      "No da aislamiento: otro usuario puede ver el stock reservado mientras el pago está en curso."
+     ],
+     [
+      "Cuándo sí",
+      "Un proceso de negocio que cruza servicios con base propia."
+     ],
+     [
+      "Cuándo no",
+      "Si todo ocurre en una sola base: una transacción local alcanza."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí cuando hay dinero o stock repartido en servicios distintos."
+     ],
+     [
+      "Prerrequisitos",
+      "Pasos idempotentes y estado persistido."
+     ],
+     [
+      "Costo",
+      "Orquestador, tabla de estado y diseñar compensaciones."
+     ],
+     [
+      "En el lab",
+      "ordering orquesta payment y stock; el e2e prueba el camino feliz y la compensación."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 7: API gateway",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: nginx dejó de conocer a cada servicio. Ahora sirve la SPA y reenvía /api y /.well-known a gateway-service (Spring Cloud Gateway WebMVC, Spring Cloud 2026.0.0 sobre Boot 4.2). Las reglas comunes viven ahí: el token se valida en el borde (los servicios lo siguen validando), el checkout tiene límite de 30 por minuto por usuario (429 con Retry-After) y cada servicio tiene su propio circuito y tiempo máximo (503 UPSTREAM_UNAVAILABLE solo en su ruta).",
+    "El gateway no tiene lógica de negocio ni junta respuestas: eso es del BFF (etapa 8). Una respuesta de error que un servicio da a propósito pasa tal cual y no abre el circuito; solo cuentan fallas de conexión y tiempos agotados. Para volver el catálogo al monolito alcanza CATALOG_UPSTREAM=monolith. Sin registro de servicios: los nombres los resuelve el DNS de Docker o Kubernetes. Detalle en SDD-U4-E7 y ADR-U4-012."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 7",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-12-u4e7.png",
+    "width_mm": 175,
+    "caption": "Todo el tráfico de la API pasa por el gateway; nginx solo sirve la SPA"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 7",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e7.png",
+    "width_mm": 175,
+    "caption": "Qué hace el gateway con cada petición y qué respuestas genera él mismo"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 7",
+   "paragraphs": [
+    "Tests: gateway-service 34 (rutas, 401, rutas públicas, límite por usuario, circuito y tiempo máximo, 5xx de negocio que pasa sin abrir el circuito, X-Request-Id sin duplicar). e2e en serie contra el compose: 27 pasan, 1 saltado; Playwright 14/14. El e2e encontró tres defectos que los tests del gateway no veían (el circuito contaba los 503 intencionales del carrito, las rutas públicas validaban un Bearer vencido y X-Request-Id salía duplicado); se corrigieron con test rojo primero. También se subió a 8 los intentos de la saga para aguantar un servicio caído más tiempo."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 7",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Gateway único",
+      "Un solo punto valida el token, limita el ritmo y rutea",
+      "Es un punto único de falla: hay que escalarlo",
+      "Recomendable con varios servicios"
+     ],
+     [
+      "Circuit breaker por ruta",
+      "Un servicio caído no arrastra al resto",
+      "El cliente igual recibe un error rápido",
+      "Sí en producción"
+     ],
+     [
+      "Limite de ritmo",
+      "Protege a los servicios de picos",
+      "Hay que elegir bien los umbrales",
+      "Recomendable"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 7",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha E7",
+     "API gateway"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Los servicios no repiten validación ni límites; el cliente conoce una sola dirección."
+     ],
+     [
+      "Lo que NO mejora",
+      "No reemplaza la autorización fina de cada servicio."
+     ],
+     [
+      "Cuándo sí",
+      "Varios servicios detrás de un mismo origen."
+     ],
+     [
+      "Cuándo no",
+      "Con uno o dos servicios, el borde nginx alcanza."
+     ],
+     [
+      "¿Imprescindible?",
+      "Recomendable, no imprescindible al inicio."
+     ],
+     [
+      "Prerrequisitos",
+      "Token firmado y rutas definidas."
+     ],
+     [
+      "Costo",
+      "Un componente más que operar y escalar."
+     ],
+     [
+      "En el lab",
+      "gateway-service delante de catalog, basket, ordering e identity, con circuitos y límite."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 8: BFF con GraphQL y gRPC por configuración",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: la pantalla puede pedir por GraphQL solo lo que muestra. bff-service junta catálogo, carrito y pedidos en una consulta (por ejemplo el carrito con el producto de cada línea), degrada por campo (si catalog cae, el producto queda en null con un error UPSTREAM_UNAVAILABLE y el resto responde) y reenvía el token del usuario. Escribir sigue siendo REST. El gateway lo expone en /graphql con el mismo token y circuito.",
+    "Entre ordering y stock la llamada puede ir por REST o por gRPC con una variable (app.clients.stock.transport); el dominio no cambia y el resultado de la saga es el mismo. Medido con k6 (45 s, 8 usuarios): mediana de confirmación del pedido 1,0 s con REST y 0,72 s con gRPC; el tiempo lo domina el sondeo de la saga, así que REST sigue por defecto.",
+    "Ecosistema 2.17.0: starter graphql nuevo, starter grpc ampliado (token, errores, cliente con deadline y reintento), tabla única de errores para REST, GraphQL y gRPC, y capacidades graphql, grpc y saga en el archetype. Detalle en SDD-U4-E8 y ADR-U4-013."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 8",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/arquitectura-general-13-u4e8.png",
+    "width_mm": 175,
+    "caption": "El BFF une las lecturas en GraphQL; ordering llama a stock por REST o gRPC"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 8",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios//diagrama/componentes-u4e8.png",
+    "width_mm": 175,
+    "caption": "Consulta GraphQL del carrito y transporte elegible hacia stock"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 8",
+   "paragraphs": [
+    "Tests: bff-service 66 (contrato del esquema, token reenviado, una sola pasada por producto, degradación por campo, límites de consulta, introspección apagada en producción), gateway 40, stock-service 77 con servidor gRPC, ordering 69 con la saga completa por REST y por gRPC. Las pruebas gRPC de stock se escribieron después del código: se compensó con 7 mutantes, dos sobrevivían y se agregó el test de límites exactos.",
+    "e2e en serie contra el compose con todas las etapas y Playwright por el borde. Se decidió no migrar la idempotencia del checkout al ejecutor del ecosistema: el pedido evoluciona con la saga y el replay devolvería una foto vieja."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 8",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "BFF con GraphQL",
+      "Una consulta junta catálogo, carrito y pedidos y devuelve solo lo pedido",
+      "Escribir sigue siendo REST; GraphQL exige límites de consulta",
+      "Solo si hay clientes que eligen campos"
+     ],
+     [
+      "Degradación por campo",
+      "Si un servicio falla, el resto de la respuesta sale",
+      "El campo afectado llega vacío con un error explícito",
+      "Sí en un BFF"
+     ],
+     [
+      "gRPC elegible",
+      "Cambiar el transporte con una variable",
+      "La ganancia medida es chica; REST sigue por defecto",
+      "No"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 8",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha E8",
+     "BFF con GraphQL y gRPC por configuración"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "La pantalla pide un solo viaje y recibe solo lo que muestra."
+     ],
+     [
+      "Lo que NO mejora",
+      "La medición REST contra gRPC mostró poca diferencia: el tiempo lo domina el sondeo de la saga."
+     ],
+     [
+      "Cuándo sí",
+      "Clientes que combinan datos de varios servicios."
+     ],
+     [
+      "Cuándo no",
+      "Si la pantalla consume un solo servicio."
+     ],
+     [
+      "¿Imprescindible?",
+      "No: es una comodidad para el cliente."
+     ],
+     [
+      "Prerrequisitos",
+      "Esquema GraphQL versionado y token reenviado."
+     ],
+     [
+      "Costo",
+      "Un servicio más y un esquema que mantener."
+     ],
+     [
+      "En el lab",
+      "bff-service con @BatchMapping; stock con REST o gRPC por app.clients.stock.transport."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 9: lecturas que cruzan servicios sin N+1",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: el detalle de un pedido junta lo comprado (ordering) con lo que el catálogo dice hoy (catalog). Pedir cada producto por separado es un N+1 por la red: 20 líneas son 21 llamadas. catalog suma GET /api/v1/products/by-ids (hasta 100, una sola consulta SQL) y el BFF expone GET /api/v1/orders/{id}/detail, que pide el pedido y una sola vez los productos; si catalog cae, devuelve el pedido con partial: true y catalog.status = UNAVAILABLE por línea.",
+    "Cuándo usar cada forma: consulta por ids más composición en el BFF cuando la llamada extra es tolerable; GraphQL para quien elige campos; read model con eventos solo si la llamada cruzada es la ruta crítica y el origen cae o es lento. JSON:API no se adopta. Detalle en ADR-U4-014."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 9",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-14-u4e9.png",
+    "width_mm": 170,
+    "caption": "Vista general de la etapa 9"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 9",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e9.png",
+    "width_mm": 170,
+    "caption": "Detalle de la etapa 9"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 9",
+   "paragraphs": [
+    "Un test cuenta las sentencias SQL de by-ids (una sola) y el BFF parte lotes de más de 100. e2e del detalle con un pedido real. k6 (5 usuarios, 20 s, 9 productos): producto por producto 1,4 lecturas por segundo; por ids 7,0; GraphQL 8,5. La lectura completa rinde unas 5 veces más porque el costo dominante es el número de viajes; la máquina es lenta y sirve la proporción, no los números absolutos."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 9",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Consulta por ids",
+      "Evita el N+1: un lote, una consulta",
+      "Tope de 100 por llamada",
+      "Sí en lecturas que cruzan servicios"
+     ],
+     [
+      "Composición en el BFF",
+      "El detalle une datos de dos servicios con falla parcial",
+      "Una llamada extra y un timeout que cuidar",
+      "Sí hoy"
+     ],
+     [
+      "Read model con eventos",
+      "Lectura sin llamar al origen",
+      "Consistencia eventual y proceso de reconstrucción",
+      "No hasta que la medición lo pida"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 9",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha E9",
+     "Lecturas que cruzan servicios"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Menos viajes por la red y un detalle que sigue funcionando si el catálogo cae."
+     ],
+     [
+      "Lo que NO mejora",
+      "No da consistencia instantánea: el catálogo puede haber cambiado desde la compra."
+     ],
+     [
+      "Cuándo sí",
+      "Una pantalla que une datos de dos servicios."
+     ],
+     [
+      "Cuándo no",
+      "Si los datos pueden vivir en un solo servicio."
+     ],
+     [
+      "¿Imprescindible?",
+      "Consulta por ids sí; read model no hasta que se mida."
+     ],
+     [
+      "Prerrequisitos",
+      "Un endpoint por ids en el dueño del dato."
+     ],
+     [
+      "Costo",
+      "Un endpoint más con contrato versionado."
+     ],
+     [
+      "En el lab",
+      "catalog by-ids y bff-service detail; k6 con las cuatro estrategias."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 10: publish/subscribe con RabbitMQ y ordering en alta disponibilidad",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió: ordering publica OrderPlaced a un exchange fanout y cada suscriptor (basket, catalog) lo recibe en su propia cola con su cola de muertos. Agregar un tercer suscriptor es declarar una cola; el publicador no cambia. El broker se elige con MESSAGING_BROKER=kafka|rabbit y Kafka sigue por defecto. El publicador es verificable: confirms, mandatory y returns, y un mensaje sin cola enlazada cuenta como fallo.",
+    "catalog guarda un ranking de ventas (catalog.product_sales) alimentado por OrderPlaced con Inbox y lo expone en GET /api/v1/products/top-sold: es el primer read model real, eventualmente consistente.",
+    "Dos instancias de ordering detrás del borde comparten el estado de la saga en la base con lease: si una cae a mitad de un checkout, la otra la retoma. Detalle en ADR-U4-015 y ADR-U4-016."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 10",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-15-u4e10.png",
+    "width_mm": 170,
+    "caption": "Vista general de la etapa 10"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 10",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e10.png",
+    "width_mm": 170,
+    "caption": "Detalle de la etapa 10"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 10",
+   "paragraphs": [
+    "e2e en local: publish/subscribe 4 de 4 y alta disponibilidad 1 de 1 (se mata una instancia en pleno checkout y la saga termina). El Inbox evita que un evento repetido cuente dos veces. El orden entre pedidos distintos no está garantizado. La réplica de lectura de PostgreSQL no se implementó: en una sola máquina comparte disco y CPU y no mediría nada real."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 10",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Exchange fanout",
+      "Un evento, varios suscriptores independientes",
+      "Sin orden global entre pedidos",
+      "Sí si hay más de un suscriptor"
+     ],
+     [
+      "Publicador verificable",
+      "Un mensaje perdido se detecta, no se asume enviado",
+      "Algo más de latencia por la confirmación",
+      "Sí si el evento no puede perderse"
+     ],
+     [
+      "Cola de muertos",
+      "Un mensaje malo no frena la cola",
+      "Hay que revisarla a mano",
+      "Sí en producción"
+     ],
+     [
+      "Estado de la saga con lease",
+      "Otra instancia retoma una saga abandonada",
+      "El paso debe ser idempotente",
+      "Sí al escalar con estado"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 10",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha E10",
+     "Pub/sub con RabbitMQ y alta disponibilidad"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Suscriptores independientes y un ordering que no es punto único de falla."
+     ],
+     [
+      "Lo que NO mejora",
+      "No da orden entre pedidos ni consistencia inmediata del ranking."
+     ],
+     [
+      "Cuándo sí",
+      "Más de un consumidor del mismo evento; escalar un servicio con estado."
+     ],
+     [
+      "Cuándo no",
+      "Con un solo consumidor y sin necesidad de escalar."
+     ],
+     [
+      "¿Imprescindible?",
+      "Fanout sí cuando hay varios consumidores; el broker se elige por equipo y costo."
+     ],
+     [
+      "Prerrequisitos",
+      "Outbox, Inbox y pasos idempotentes."
+     ],
+     [
+      "Costo",
+      "Un broker más para operar y dos instancias."
+     ],
+     [
+      "En el lab",
+      "compose.rabbit.yml y compose.ha.yml; catalog y basket con su cola y su DLQ."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Etapa 11: caché híbrida en catalog y saga observable",
+   "page_break": true,
+   "paragraphs": [
+    "Qué cambió en catalog: cada instancia lee de su memoria local (L1, Caffeine, 30 s) y, si falta, de Redis (L2 compartido). PUT /api/v1/products/{id}/price (solo ADMIN) actualiza la base, borra el detalle y el listado en Redis y avisa por el canal app:cache:invalidate para que las otras instancias olviden su copia. Si el aviso se pierde, el L1 se corrige al vencer: esa es la ventana de desactualización y se elige por negocio. Apagada por defecto; compose.hybrid.yml la enciende. Detalle en ADR-U4-017.",
+    "Descubierto al implementarla: Spring Data Redis 4.x escribe en segundo plano y un borrado podía no verse en la lectura siguiente; se corrigió con escrituras inmediatas en el starter (ecosistema 2.25.0).",
+    "Saga observable (ecosistema 2.26.0): timer saga.step y gauge saga.instances por estado, indicador de salud con las sagas atascadas, cancel() y purga de las terminadas, y una señal que llega antes del paso de espera ya no se pierde. El lab suma una alerta de Grafana (sagas FAILED más de 5 minutos) que carga bien; no se probó disparada ni que las métricas lleguen por OTLP."
+   ]
+  },
+  {
+   "heading": "Vista general de la etapa 11",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/arquitectura-general-16-u4e11.png",
+    "width_mm": 170,
+    "caption": "Vista general de la etapa 11"
+   }
+  },
+  {
+   "heading": "Detalle de la etapa 11",
+   "page_break": true,
+   "image": {
+    "path": "C:/fabian/Design Microservices Architecture with Patterns & Principles/03-microservicios/diagrama/componentes-u4e11.png",
+    "width_mm": 170,
+    "caption": "Detalle de la etapa 11"
+   }
+  },
+  {
+   "heading": "Verificación de la etapa 11",
+   "paragraphs": [
+    "e2e de caché híbrida 3 de 3 (el cambio de precio se ve en la otra instancia en segundos), checkout 5 de 5, saga 4 de 4, gateway 4 de 4, BFF 6 de 6; ordering 72 tests incluida la medición de la saga. k6 entre Redis solo e híbrida fue inconcluso por el ruido de la máquina (p95 entre 130 y 257 ms); se dejó dicho en el ADR y la decisión se apoya en el diseño."
+   ]
+  },
+  {
+   "heading": "Ref card de la etapa 11",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Caché L1 + L2",
+      "Lectura en memoria y datos compartidos entre instancias",
+      "Ventana de desactualización y dos capas que razonar",
+      "No: solo si la lectura es el cuello"
+     ],
+     [
+      "Invalidación por canal",
+      "Las otras instancias olvidan el dato cambiado",
+      "Si el aviso se pierde, vence por tiempo",
+      "Sí con L1"
+     ],
+     [
+      "Métricas y alerta de saga",
+      "Se ve cuántas sagas hay por estado y se avisa si una se atasca",
+      "La alerta requiere Grafana y OTLP encendidos",
+      "Recomendable"
+     ],
+     [
+      "cancel y purga",
+      "Una persona destraba y la tabla no crece sin límite",
+      "Cancelar no deshace pasos pasado el punto sin retorno",
+      "Recomendable"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 11",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha E11",
+     "Caché híbrida y saga observable"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Menos viajes a Redis y a la base; sagas atascadas visibles y accionables."
+     ],
+     [
+      "Lo que NO mejora",
+      "No se midió una mejora clara de latencia; la consistencia es eventual."
+     ],
+     [
+      "Cuándo sí",
+      "Lectura muy frecuente con varias instancias; sagas con operación real."
+     ],
+     [
+      "Cuándo no",
+      "Si Redis solo alcanza: es lo más simple."
+     ],
+     [
+      "¿Imprescindible?",
+      "No: Redis solo es suficiente hasta que la medición diga otra cosa."
+     ],
+     [
+      "Prerrequisitos",
+      "Redis, un canal de invalidación y TTL corto."
+     ],
+     [
+      "Costo",
+      "Dos capas, una ventana de desactualización y más para probar."
+     ],
+     [
+      "En el lab",
+      "compose.hybrid.yml, observability/alerts/saga.yaml y ordering con las métricas."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Ref card de la etapa 6",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Pieza",
+     "Qué resuelve",
+     "Qué todavía no",
+     "Imprescindible"
+    ],
+    "col_widths_mm": [
+     34,
+     50,
+     52,
+     34
+    ],
+    "rows": [
+     [
+      "Outbox transaccional",
+      "Pedido y evento se guardan juntos: no hay evento sin pedido ni pedido sin evento",
+      "Latencia de ~0,5 s (poll) y una tabla más que mantener",
+      "Sí, si hay base y broker"
+     ],
+     [
+      "Consumidor idempotente (ce_id)",
+      "Una entrega repetida no repite el efecto",
+      "La clave dura 10 min en memoria; con varias réplicas hace falta el store JDBC",
+      "Sí con entrega al menos una vez"
+     ],
+     [
+      "Dead-letter y reintentos",
+      "Un mensaje malo no bloquea el resto",
+      "Hay que mirar el topic -dlq a mano",
+      "Sí en producción"
+     ],
+     [
+      "EventSpec + OutboxEvents",
+      "Declarar un evento en 3 líneas, mismo id ante reintentos",
+      "Solo JSON; otros formatos piden un PayloadSerializer",
+      "Recomendable"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Fichas de la etapa 6",
+   "page_break": true,
+   "table": {
+    "headers": [
+     "Ficha 9",
+     "Outbox transaccional + consumidor idempotente"
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Beneficios",
+      "Desacopla ordering de basket: con uno caído el otro sigue; no se pierde ni se inventa ningún evento."
+     ],
+     [
+      "Lo que NO mejora",
+      "Los datos quedan consistentes al final (eventual), no al instante; no da orden global entre eventos de distintas claves."
+     ],
+     [
+      "Cuándo sí",
+      "Una operación que debe avisar a otro servicio sin una transacción distribuida."
+     ],
+     [
+      "Cuándo no",
+      "Si el otro servicio debe responder antes de contestar al usuario (ahí va HTTP con resiliencia)."
+     ],
+     [
+      "¿Imprescindible?",
+      "Sí cuando el aviso no puede perderse; si perderlo es aceptable, publicar directo alcanza."
+     ],
+     [
+      "Prerrequisitos",
+      "Base transaccional, un broker y consumidores que toleren duplicados."
+     ],
+     [
+      "Costo",
+      "Una tabla, un relay y un broker más para operar."
+     ],
+     [
+      "En el lab",
+      "ordering escribe en outbox_events, el relay publica a Kafka y basket consume con AbstractJsonKafkaListener."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Análisis previo a eventos: qué se decidió",
+   "page_break": true,
+   "paragraphs": [
+    "Antes de seguir se hizo un análisis con siete agentes (docs/ANALISIS-ECOSISTEMA-Y-EVENT-DRIVEN.md) para no escribir código que luego se borre. Conclusiones: el broker es elegible por servicio (Kafka o RabbitMQ; Pub/Sub en GCP); outbox transaccional en cada base con relé por sondeo; eventos CloudEvents con tipo versionado; consumidores idempotentes por el id del evento; saga orquestada para el checkout con pagos y stock; solo después gateway, BFF y GraphQL.",
+    "Orden acordado: starter de testing (2.12.0), spike de Spring Modulith contra outbox propio, y recién entonces outbox, idempotencia con resultado y saga en el ecosistema y en el archetype. Decisiones en ADR-U4-009 y ADR-U4-010 del lab y ADR-016/017 del ecosistema."
+   ]
+  }
+ ]
 }
