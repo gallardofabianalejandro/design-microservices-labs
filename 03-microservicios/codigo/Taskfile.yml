@@ -70,8 +70,32 @@ tasks:
     cmds:
       - docker compose down -v
       - MONOLITH_IMAGE=gallardofabian/eshop-monolith:u1-final CATALOG_UPSTREAM=monolith docker compose up -d --wait
+  up-rabbit:
+    desc: Levanta el stack con RabbitMQ como broker de eventos de pedido (ordering publica, basket y catalog se suscriben)
+    cmds:
+      - node tools/gen-signing-key.mjs
+      - docker compose -f compose.yml -f compose.rabbit.yml up -d --wait
+  e2e-rabbit:
+    desc: e2e de publish/subscribe con RabbitMQ (con el stack de up-rabbit): dos suscriptores, mensaje que espera, duplicado y cola de muertos
+    env:
+      COMPOSE_FILES: compose.yml compose.rabbit.yml
+    cmds:
+      - cmd: node --test --test-concurrency=1 events-rabbit.test.mjs
+        dir: e2e
+  up-ha:
+    desc: Levanta el stack con dos instancias de ordering-service detras de un balanceador con failover
+    cmds:
+      - node tools/gen-signing-key.mjs
+      - docker compose -f compose.yml -f compose.ha.yml up -d --wait
+  e2e-ha:
+    desc: e2e de alta disponibilidad (con el stack de up-ha): se mata una instancia de ordering en pleno checkout y no se pierde ni se duplica ningun pedido
+    env:
+      COMPOSE_FILES: compose.yml compose.ha.yml
+    cmds:
+      - cmd: node --test --test-concurrency=1 ha-ordering.test.mjs
+        dir: e2e
   e2e:
-    desc: e2e de todas las etapas con el stack levantado (la traza se omite si Grafana no esta arriba)
+    desc: e2e de todas las etapas con el stack levantado (la traza se omite si Grafana no esta arriba; los de RabbitMQ y alta disponibilidad se saltan solos si no estan sus overrides)
     cmds:
       - cmd: node --test --test-concurrency=1
         dir: e2e

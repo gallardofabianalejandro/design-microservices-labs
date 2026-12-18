@@ -8,6 +8,8 @@ import com.eshop.catalog.api.response.PageResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import com.eshop.catalog.domain.port.in.GetProductsByIdsUseCase;
+import com.eshop.catalog.domain.port.in.GetTopSoldUseCase;
+import com.eshop.catalog.api.response.TopSoldResponse;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.http.CacheControl;
@@ -28,12 +30,20 @@ public class ProductController {
     private final GetProductUseCase getProduct;
 
     private final GetProductsByIdsUseCase getProductsByIds;
+    private final GetTopSoldUseCase getTopSold;
 
     public ProductController(ListProductsUseCase listProducts, GetProductUseCase getProduct,
-            GetProductsByIdsUseCase getProductsByIds) {
+            GetProductsByIdsUseCase getProductsByIds, GetTopSoldUseCase getTopSold) {
         this.listProducts = listProducts;
         this.getProduct = getProduct;
         this.getProductsByIds = getProductsByIds;
+        this.getTopSold = getTopSold;
+    }
+
+    /** Ranking de ventas: sale de un read model local alimentado por eventos, no de consultar a ordering. */
+    @GetMapping("/top-sold")
+    public List<TopSoldResponse> topSold(@RequestParam(defaultValue = "5") @Min(1) @Max(20) int limit) {
+        return getTopSold.topSold(limit).stream().map(TopSoldResponse::from).toList();
     }
 
     /** Hasta 100 productos en una sola llamada y una sola consulta SQL: evita pedirlos de a uno (N+1). */
