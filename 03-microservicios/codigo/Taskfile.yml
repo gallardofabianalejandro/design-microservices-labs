@@ -94,8 +94,20 @@ tasks:
     cmds:
       - cmd: node --test --test-concurrency=1 ha-ordering.test.mjs
         dir: e2e
+  up-hybrid:
+    desc: Levanta el stack con Redis y dos instancias de catalog-service con cache hibrida (HYBRID=false deja solo Redis, para comparar)
+    cmds:
+      - node tools/gen-signing-key.mjs
+      - docker compose -f compose.yml -f compose.hybrid.yml up -d --wait
+  e2e-hybrid:
+    desc: e2e de cache hibrida (con el stack de up-hybrid): un cambio de precio en una instancia invalida la cache local de la otra
+    env:
+      COMPOSE_FILES: compose.yml compose.hybrid.yml
+    cmds:
+      - cmd: node --test --test-concurrency=1 cache-hybrid.test.mjs
+        dir: e2e
   e2e:
-    desc: e2e de todas las etapas con el stack levantado (la traza se omite si Grafana no esta arriba; los de RabbitMQ y alta disponibilidad se saltan solos si no estan sus overrides)
+    desc: e2e de todas las etapas con el stack levantado (la traza se omite si Grafana no esta arriba; los de RabbitMQ, alta disponibilidad y cache hibrida se saltan solos si no estan sus overrides)
     cmds:
       - cmd: node --test --test-concurrency=1
         dir: e2e

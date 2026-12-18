@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.nacionservicios.emv</groupId>
         <artifactId>platform-parent</artifactId>
-        <version>2.22.1</version>
+        <version>2.25.0</version>
         <relativePath/>
     </parent>
 
@@ -35,7 +35,7 @@
             <dependency>
                 <groupId>com.nacionservicios.emv</groupId>
                 <artifactId>platform-bom</artifactId>
-                <version>2.22.1</version>
+                <version>2.25.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -118,6 +118,19 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+        <!-- Cache compartida y cache hibrida: apagadas por defecto, se activan por variables (compose.hybrid.yml). -->
+        <dependency>
+            <groupId>com.nacionservicios.emv</groupId>
+            <artifactId>redis-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

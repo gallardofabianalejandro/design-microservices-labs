@@ -83,6 +83,35 @@ paths:
               schema: { $ref: '#/components/schemas/Product' }
         '401': { description: Falta el token o es invalido }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/products/{id}/price:
+    put:
+      tags: [products]
+      operationId: changeProductPrice
+      summary: Cambia el precio de un producto (solo rol ADMIN) e invalida el cache en todas las instancias
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [price]
+              properties:
+                price: { type: string, description: 'Dinero como string, 2 decimales, mayor o igual a 0', example: '19.99' }
+      responses:
+        '200':
+          description: El producto con su nuevo precio
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '401': { description: Falta el token o es invalido }
+        '403': { description: El token no tiene el rol ADMIN }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

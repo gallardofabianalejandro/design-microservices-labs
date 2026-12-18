@@ -29,6 +29,10 @@ public class ProductEntity {
 
     protected ProductEntity() {}
 
+    void changePrice(BigDecimal newPrice) {
+        this.price = newPrice;
+    }
+
     Product toDomain() {
         return new Product(id, name, description, price, imageUrl);
     }

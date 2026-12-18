@@ -7,12 +7,15 @@ import com.eshop.catalog.domain.port.in.GetProductsByIdsUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.domain.port.out.ProductRepository;
 import com.eshop.catalog.domain.model.Paged;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCase, GetProductsByIdsUseCase {
+public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCase, GetProductsByIdsUseCase,
+                com.eshop.catalog.domain.port.in.ChangeProductPriceUseCase {
 
     private final ProductRepository products;
 
@@ -36,6 +39,16 @@ public class CatalogUseCaseImpl implements ListProductsUseCase, GetProductUseCas
             throw new IllegalArgumentException("Se aceptan hasta " + MAX_IDS + " ids por consulta");
         }
         return products.findByIds(distinct);
+    }
+
+    @Override
+    @Caching(evict = {
+        @CacheEvict(cacheNames = "product", key = "#productId"),
+        @CacheEvict(cacheNames = "products", allEntries = true)
+    })
+    @Transactional
+    public Product changePrice(long productId, java.math.BigDecimal newPrice) {
+        return products.updatePrice(productId, newPrice).orElseThrow(() -> new ProductNotFoundException(productId));
     }
 
     @Override
