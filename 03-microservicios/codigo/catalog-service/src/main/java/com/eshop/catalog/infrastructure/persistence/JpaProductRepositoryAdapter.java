@@ -37,6 +37,15 @@ public class JpaProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
+    @Transactional
+    public Optional<Product> updatePrice(long id, java.math.BigDecimal price) {
+        return jpa.findById(id).map(entity -> {
+            entity.changePrice(price);
+            return entity.toDomain();
+        });
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<Product> findById(long id) {
         return jpa.findById(id).map(ProductEntity::toDomain);

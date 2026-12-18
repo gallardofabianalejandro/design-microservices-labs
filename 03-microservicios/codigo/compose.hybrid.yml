@@ -1,0 +1,36 @@
+# Cache hibrida en catalog: L1 en memoria de cada instancia + L2 en Redis compartido, con dos instancias:
+#   docker compose -f compose.yml -f compose.hybrid.yml up -d --wait
+# Solo L2 (sin L1), para comparar: HYBRID=false docker compose -f compose.yml -f compose.hybrid.yml up -d --wait
+# catalog-service-b queda en 127.0.0.1:18081 para leer directo de la segunda instancia.
+x-hybrid: &hybrid
+  SPRING_CACHE_TYPE: redis
+  SPRING_DATA_REDIS_HOST: redis
+  APP_INFRA_REDIS_ENABLED: "true"
+  APP_INFRA_REDIS_CACHE_HYBRID_ENABLED: "${HYBRID:-true}"
+  APP_INFRA_REDIS_CACHE_HYBRID_LOCAL_TTL: ${HYBRID_LOCAL_TTL:-PT30S}
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  catalog-service:
+    environment:
+      <<: *hybrid
+    depends_on:
+      redis: {condition: service_healthy}
+
+  catalog-service-b:
+    extends:
+      file: compose.yml
+      service: catalog-service
+    environment:
+      <<: *hybrid
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      redis: {condition: service_healthy}

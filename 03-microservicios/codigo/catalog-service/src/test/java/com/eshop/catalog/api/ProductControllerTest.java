@@ -46,6 +46,9 @@ class ProductControllerTest {
     @MockitoBean
     private com.eshop.catalog.domain.port.in.GetTopSoldUseCase getTopSold;
 
+    @MockitoBean
+    private com.eshop.catalog.domain.port.in.ChangeProductPriceUseCase changePrice;
+
     @Autowired
     ProductControllerTest(MockMvc mvc) {
         this.mvc = mvc;

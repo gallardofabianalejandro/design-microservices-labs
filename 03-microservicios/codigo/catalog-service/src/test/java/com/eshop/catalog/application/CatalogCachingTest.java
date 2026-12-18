@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.eshop.catalog.application.usecase.CatalogUseCaseImpl;
 import com.eshop.catalog.domain.model.Paged;
 import com.eshop.catalog.domain.model.Product;
+import com.eshop.catalog.domain.port.in.ChangeProductPriceUseCase;
 import com.eshop.catalog.domain.port.in.GetProductUseCase;
 import com.eshop.catalog.domain.port.in.ListProductsUseCase;
 import com.eshop.catalog.domain.port.out.ProductRepository;
@@ -71,6 +72,35 @@ class CatalogCachingTest {
             useCase.getProduct(1L);
 
             verify(Config.REPOSITORY, times(1)).findById(1L);
+        }
+    }
+
+    @Test
+    void changePrice_whenCalled_thenNextReadsGoBackToRepository() {
+        var cheap = new Product(2L, "Camping Lantern", "desc", new BigDecimal("10.00"), "p2.png");
+        var updated = new Product(2L, "Camping Lantern", "desc", new BigDecimal("12.50"), "p2.png");
+        when(Config.REPOSITORY.findById(2L)).thenReturn(Optional.of(cheap), Optional.of(updated));
+        when(Config.REPOSITORY.updatePrice(2L, new BigDecimal("12.50"))).thenReturn(Optional.of(updated));
+        try (var context = new AnnotationConfigApplicationContext(Config.class)) {
+            var reads = context.getBean(GetProductUseCase.class);
+            var prices = context.getBean(ChangeProductPriceUseCase.class);
+
+            assertThat(reads.getProduct(2L).price()).isEqualByComparingTo("10.00");
+            prices.changePrice(2L, new BigDecimal("12.50"));
+
+            assertThat(reads.getProduct(2L).price()).isEqualByComparingTo("12.50");
+            verify(Config.REPOSITORY, times(2)).findById(2L);
+        }
+    }
+
+    @Test
+    void changePrice_whenProductMissing_thenNotFound() {
+        when(Config.REPOSITORY.updatePrice(404L, new BigDecimal("1.00"))).thenReturn(Optional.empty());
+        try (var context = new AnnotationConfigApplicationContext(Config.class)) {
+            var prices = context.getBean(ChangeProductPriceUseCase.class);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> prices.changePrice(404L, new BigDecimal("1.00")))
+                    .isInstanceOf(com.eshop.catalog.domain.exception.ProductNotFoundException.class);
         }
     }
 

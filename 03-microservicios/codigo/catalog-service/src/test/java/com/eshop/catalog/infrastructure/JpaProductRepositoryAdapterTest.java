@@ -26,11 +26,14 @@ class JpaProductRepositoryAdapterTest {
 
     private final JpaProductRepositoryAdapter products;
     private final JdbcTemplate jdbc;
+    private final jakarta.persistence.EntityManager entityManager;
 
     @Autowired
-    JpaProductRepositoryAdapterTest(JpaProductRepositoryAdapter products, JdbcTemplate jdbc) {
+    JpaProductRepositoryAdapterTest(JpaProductRepositoryAdapter products, JdbcTemplate jdbc,
+            jakarta.persistence.EntityManager entityManager) {
         this.products = products;
         this.jdbc = jdbc;
+        this.entityManager = entityManager;
     }
 
     @Test
@@ -39,6 +42,21 @@ class JpaProductRepositoryAdapterTest {
 
         assertThat(page.totalElements()).isEqualTo(9);
         assertThat(page.content()).extracting("id").containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L);
+    }
+
+    @Test
+    void updatePrice_whenProductExists_thenPersistsAndReturnsIt() {
+        var updated = products.updatePrice(8L, new BigDecimal("21.50")).orElseThrow();
+        entityManager.flush();
+
+        assertThat(updated.price()).isEqualByComparingTo("21.50");
+        assertThat(jdbc.queryForObject("select price from catalog.product where id = 8", BigDecimal.class))
+                .isEqualByComparingTo("21.50");
+    }
+
+    @Test
+    void updatePrice_whenProductMissing_thenEmpty() {
+        assertThat(products.updatePrice(999L, new BigDecimal("1.00"))).isEmpty();
     }
 
     @Test

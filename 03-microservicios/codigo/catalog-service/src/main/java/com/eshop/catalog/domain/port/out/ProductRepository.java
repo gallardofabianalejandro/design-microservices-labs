@@ -12,6 +12,9 @@ public interface ProductRepository {
 
     Optional<Product> findById(long id);
 
+    /** Guarda el nuevo precio y devuelve el producto; vacio si no existe. */
+    Optional<Product> updatePrice(long id, java.math.BigDecimal price);
+
     /** Una sola consulta para todos los ids; los inexistentes no aparecen. */
     java.util.List<Product> findByIds(java.util.Collection<Long> ids);
 }

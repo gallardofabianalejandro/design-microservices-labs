@@ -15,7 +15,12 @@ import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import com.eshop.catalog.api.request.ChangePriceRequest;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,13 +36,16 @@ public class ProductController {
 
     private final GetProductsByIdsUseCase getProductsByIds;
     private final GetTopSoldUseCase getTopSold;
+    private final com.eshop.catalog.domain.port.in.ChangeProductPriceUseCase changePrice;
 
     public ProductController(ListProductsUseCase listProducts, GetProductUseCase getProduct,
-            GetProductsByIdsUseCase getProductsByIds, GetTopSoldUseCase getTopSold) {
+            GetProductsByIdsUseCase getProductsByIds, GetTopSoldUseCase getTopSold,
+            com.eshop.catalog.domain.port.in.ChangeProductPriceUseCase changePrice) {
         this.listProducts = listProducts;
         this.getProduct = getProduct;
         this.getProductsByIds = getProductsByIds;
         this.getTopSold = getTopSold;
+        this.changePrice = changePrice;
     }
 
     /** Ranking de ventas: sale de un read model local alimentado por eventos, no de consultar a ordering. */
@@ -60,6 +68,13 @@ public class ProductController {
         var body = PageResponse.from(listProducts.listProducts(page, size), ProductResponse::from);
         // El catalogo cambia poco: el navegador lo reutiliza un minuto (private: la API exige sesion).
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate()).body(body);
+    }
+
+    /** Solo ADMIN. Invalida el cache de producto y de listados en todas las instancias. */
+    @PutMapping("/{id}/price")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProductResponse changePrice(@PathVariable long id, @RequestBody @Valid ChangePriceRequest request) {
+        return ProductResponse.from(changePrice.changePrice(id, request.price()));
     }
 
     @GetMapping("/{id}")

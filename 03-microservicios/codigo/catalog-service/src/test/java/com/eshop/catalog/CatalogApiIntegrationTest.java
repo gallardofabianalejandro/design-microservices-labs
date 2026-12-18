@@ -37,13 +37,17 @@ class CatalogApiIntegrationTest {
     }
 
     private static String token(String secret, String issuer, Instant expires) {
+        return token(secret, issuer, expires, "USER");
+    }
+
+    private static String token(String secret, String issuer, Instant expires, String role) {
         var key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         var claims = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .subject("ana")
                 .issuedAt(expires.minusSeconds(900))
                 .expiresAt(expires)
-                .claim("roles", List.of("USER"))
+                .claim("roles", List.of(role))
                 .build();
         return new NimbusJwtEncoder(new ImmutableSecret<>(key))
                 .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
@@ -101,6 +105,47 @@ class CatalogApiIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).contains("PRODUCT_NOT_FOUND");
+    }
+
+    private org.springframework.http.ResponseEntity<String> putPrice(long id, String price, String role) {
+        var client = RestClient.builder().baseUrl("http://localhost:" + port).build();
+        return client.put()
+                .uri("/api/v1/products/" + id + "/price")
+                .header("Authorization", "Bearer " + token(SECRET, "ecosystem", Instant.now().plusSeconds(600), role))
+                .header("Content-Type", "application/json")
+                .body("{\"price\":\"" + price + "\"}")
+                .retrieve()
+                .onStatus(status -> true, (req, res) -> { })
+                .toEntity(String.class);
+    }
+
+    @Test
+    void changePrice_whenAdmin_thenUpdatesAndNextReadShowsIt() {
+        var client = RestClient.builder().baseUrl("http://localhost:" + port).build();
+        var read = client.get().uri("/api/v1/products/9")
+                .header("Authorization", "Bearer " + token(SECRET, "ecosystem", Instant.now().plusSeconds(600)));
+        read.retrieve().body(String.class);
+
+        var changed = putPrice(9, "33.30", "ADMIN");
+
+        assertThat(changed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(changed.getBody()).contains("\"price\":\"33.30\"");
+        assertThat(read.retrieve().body(String.class)).contains("\"price\":\"33.30\"");
+    }
+
+    @Test
+    void changePrice_whenPlainUser_thenForbidden() {
+        assertThat(putPrice(9, "1.00", "USER").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void changePrice_whenUnknownProduct_thenNotFound() {
+        assertThat(putPrice(999, "1.00", "ADMIN").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void changePrice_whenNegative_thenUnprocessable() {
+        assertThat(putPrice(9, "-1.00", "ADMIN").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
