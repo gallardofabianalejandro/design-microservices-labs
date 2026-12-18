@@ -1,5 +1,6 @@
 name: u4-e2e-nightly
 # e2e completo de la unidad 4 contra el compose (todas las etapas). Corre de noche y a pedido: tarda y necesita Docker.
+# Despues del modo kafka corre RabbitMQ y alta disponibilidad, cada uno con su compose, en serie.
 # Mismos requisitos que u4-microservicios: secreto GH_PACKAGES_TOKEN (PAT con read:packages).
 on:
   schedule:
@@ -57,9 +58,39 @@ jobs:
         if: steps.secret.outputs.ok == 'true'
         working-directory: 03-microservicios/codigo/e2e
         run: node --test --test-concurrency=1
+      - name: Bajar el stack kafka
+        if: steps.secret.outputs.ok == 'true'
+        run: docker compose down
+      - name: Levantar el stack con RabbitMQ
+        if: steps.secret.outputs.ok == 'true'
+        run: |
+          node tools/gen-signing-key.mjs
+          docker compose -f compose.yml -f compose.rabbit.yml up -d --wait
+      - name: e2e de RabbitMQ
+        if: steps.secret.outputs.ok == 'true'
+        working-directory: 03-microservicios/codigo/e2e
+        env:
+          COMPOSE_FILES: compose.yml compose.rabbit.yml
+        run: node --test --test-concurrency=1 events-rabbit.test.mjs
+      - name: Bajar el stack con RabbitMQ
+        if: steps.secret.outputs.ok == 'true'
+        run: docker compose -f compose.yml -f compose.rabbit.yml down
+      - name: Levantar el stack de alta disponibilidad
+        if: steps.secret.outputs.ok == 'true'
+        run: |
+          node tools/gen-signing-key.mjs
+          docker compose -f compose.yml -f compose.ha.yml up -d --wait
+      - name: e2e de alta disponibilidad
+        if: steps.secret.outputs.ok == 'true'
+        working-directory: 03-microservicios/codigo/e2e
+        env:
+          COMPOSE_FILES: compose.yml compose.ha.yml
+        run: node --test --test-concurrency=1 ha-ordering.test.mjs
       - name: Logs si fallo
         if: failure() && steps.secret.outputs.ok == 'true'
-        run: docker compose logs --no-color --tail=200
+        run: |
+          docker ps -a
+          for c in $(docker ps -aq); do echo "::group::$(docker inspect -f '{{.Name}}' $c)"; docker logs --tail=100 $c 2>&1; echo "::endgroup::"; done
       - name: Bajar el stack
         if: always() && steps.secret.outputs.ok == 'true'
-        run: docker compose down -v
+        run: docker compose -f compose.yml -f compose.ha.yml down -v
