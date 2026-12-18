@@ -1,5 +1,5 @@
 // Mismo dato por cuatro caminos: producto por producto, por ids, GraphQL y detalle compuesto del BFF.
-// STRATEGY=rest-n | by-ids | graphql | detail (detail requiere ORDER_ID de un pedido del usuario k6).
+// STRATEGY=rest-n | by-ids | graphql | detail | top-sold (detail requiere ORDER_ID; top-sold lee el read model de ventas).
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
@@ -31,6 +31,8 @@ export default function () {
   } else if (STRATEGY === 'graphql') {
     const q = '{ products(size: 9) { content { id name price imageUrl } } }';
     ok = http.post(BASE + '/graphql', JSON.stringify({ query: q }), { headers: { ...json, ...auth }, tags: { name: 'graphql' } }).status === 200;
+  } else if (STRATEGY === 'top-sold') {
+    ok = http.get(BASE + '/api/v1/products/top-sold?limit=5', { headers: auth, tags: { name: 'top-sold' } }).status === 200;
   } else if (STRATEGY === 'detail') {
     ok = http.get(BASE + '/api/v1/orders/' + __ENV.ORDER_ID + '/detail', { headers: auth, tags: { name: 'detail' } }).status === 200;
   }
