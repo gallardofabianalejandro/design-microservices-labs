@@ -1,0 +1,330 @@
+{
+ "title": "Repaso para entrevista - unidad 1 (monolito eShop)",
+ "subtitle": "Decisiones, respuestas cortas y repreguntas · 2026-12-18",
+ "output": "Repaso-entrevista-unidad-1",
+ "sections": [
+  {
+   "heading": "Cómo usar este repaso",
+   "paragraphs": [
+    "Cada decisión trae la respuesta de 30 segundos, la alternativa descartada, la evidencia y la repregunta. Para los límites del lab: el registro abierto es solo para el lab, la base gratuita de Render vence a los 30 días y no se midió la latencia del rewrite ni el arranque en frío."
+   ]
+  },
+  {
+   "heading": "1. ¿Por qué separar el front en una SPA con API REST stateless?",
+   "table": {
+    "headers": [
+     "Etapa 2",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "El front se despliega y escala solo, cuesta casi nada y se puede reemplazar sin tocar la API; la API sirve también a otros clientes. Hay un contrato OpenAPI entre los dos."
+     ],
+     [
+      "Descartada",
+      "Seguir con páginas del servidor: la presentación queda pegada al backend y no se puede servir a un móvil."
+     ],
+     [
+      "Evidencia",
+      "Un test falla si el código expone operaciones distintas al openapi.yaml."
+     ],
+     [
+      "Repregunta",
+      "¿Y el costo? (Una capa más y un contrato que mantener)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "2. Mismo origen con rewrite de /api/* en vez de CORS",
+   "table": {
+    "headers": [
+     "Etapa 2",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "La cookie de refresh es SameSite=Strict y onrender.com está en la Public Suffix List: front y API en subdominios distintos no la comparten. Con el rewrite el navegador ve un solo origen."
+     ],
+     [
+      "Descartada",
+      "CORS con cookie SameSite=None: documentada como alternativa."
+     ],
+     [
+      "Evidencia",
+      "Probado a mano en Render. La latencia extra del proxy no se midió."
+     ],
+     [
+      "Repregunta",
+      "¿Qué perdés? (Un salto de proxy; no medido)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "3. Dónde guardás el JWT",
+   "table": {
+    "headers": [
+     "Etapa 2",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "Access token en memoria y refresh en cookie HttpOnly: un XSS no puede leer el token y el reload no pierde la sesión."
+     ],
+     [
+      "Descartada",
+      "localStorage: legible por cualquier script inyectado."
+     ],
+     [
+      "Evidencia",
+      "Tests de la API con login y refresh; e2e de Playwright."
+     ],
+     [
+      "Repregunta",
+      "¿Y CSRF con la cookie? (SameSite=Strict en el refresh)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "4. Dos pestañas modifican el carrito a la vez",
+   "table": {
+    "headers": [
+     "ETag/If-Match con @Version",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "Control de concurrencia optimista: 428 sin el header, 412 si está viejo, 409 si chocan al mismo instante; el front recarga el estado vigente."
+     ],
+     [
+      "Descartada",
+      "Último gana en silencio: pierde cambios sin avisar."
+     ],
+     [
+      "Evidencia",
+      "Tests de la API contra PostgreSQL real."
+     ],
+     [
+      "Repregunta",
+      "¿Por qué no un lock pesimista? (Bloquea y no escala; el conflicto es raro)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "5. Reintentar un checkout sin duplicar el pedido",
+   "table": {
+    "headers": [
+     "Idempotency-Key",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "La clave, el pedido y el borrado del carrito van en una sola transacción; reintentar devuelve el mismo pedido (200). La misma clave con otra dirección se rechaza (422) por huella SHA-256."
+     ],
+     [
+      "Descartada",
+      "Confiar en que el cliente no reintenta."
+     ],
+     [
+      "Evidencia",
+      "Test de reintento y de clave reutilizada. Hallazgo: el store del starter no sobrevivía a un reinicio; se instanció JdbcIdempotencyStore a mano."
+     ],
+     [
+      "Repregunta",
+      "¿Cuánto dura la clave? (Persistida en base, no en memoria)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "6. PUT con cantidad absoluta en el carrito",
+   "table": {
+    "headers": [
+     "Diseño de API",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "Repetirlo da el mismo resultado: es idempotente por diseño; agregar es dejar en N+1."
+     ],
+     [
+      "Descartada",
+      "POST que suma: repetirlo suma dos veces."
+     ],
+     [
+      "Evidencia",
+      "Tests de la API."
+     ],
+     [
+      "Repregunta",
+      "¿Qué cambia para el front? (Debe leer la cantidad actual antes de agregar)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "7. Errores y montos en la API",
+   "table": {
+    "headers": [
+     "RFC 9457, string decimal",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "Errores con errorCode estable (el front decide por código, no por texto); montos como string decimal para no perder precisión; paginación con tope de 100."
+     ],
+     [
+      "Descartada",
+      "Mensajes de texto libre y double para dinero."
+     ],
+     [
+      "Evidencia",
+      "Contrato OpenAPI y tests."
+     ],
+     [
+      "Repregunta",
+      "¿Por qué string y no número? (Los float de JSON pierden precisión)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "8. Monolito modular: qué lo hace modular de verdad",
+   "table": {
+    "headers": [
+     "Etapa 3",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "Módulos que se hablan solo por domain.model y domain.port.in, un schema por módulo y reglas ArchUnit que fallan el build si se rompe."
+     ],
+     [
+      "Descartada",
+      "Paquetes sin reglas: se erosionan."
+     ],
+     [
+      "Evidencia",
+      "Barreras ArchUnit y Taikai activas; JaCoCo frenó el build con 89% y se agregaron tests, no se bajó el umbral."
+     ],
+     [
+      "Repregunta",
+      "¿Cómo lo partís después? (El límite de módulo es el corte del strangler)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "9. Caché con Redis y qué pasa si cae",
+   "table": {
+    "headers": [
+     "Etapa 3",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "La caché vive en la capa application; si Redis cae se lee de la base y la salud sigue UP."
+     ],
+     [
+      "Descartada",
+      "Fallar la petición si la caché falla."
+     ],
+     [
+      "Evidencia",
+      "Probado con PostgreSQL y Redis reales; en Render con Key Value gratis y timeouts de 5 s."
+     ],
+     [
+      "Repregunta",
+      "¿Qué invalida la caché? (Escrituras del propio servicio; con varias instancias aparece la ventana, ver unidad 4)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "10. Escalado horizontal con balanceador",
+   "table": {
+    "headers": [
+     "Etapa 4",
+     ""
+    ],
+    "col_widths_mm": [
+     34,
+     136
+    ],
+    "rows": [
+     [
+      "Respuesta 30 s",
+      "Varias instancias iguales detrás de nginx; el servicio es stateless (el usuario sale del token) y el estado vive en la base."
+     ],
+     [
+      "Descartada",
+      "Subir la máquina (escalado vertical): techo físico."
+     ],
+     [
+      "Evidencia",
+      "compose.scale.yml con 2 instancias. En Render exige plan pago, por eso solo local."
+     ],
+     [
+      "Repregunta",
+      "¿Qué rompe el escalado? (Estado en memoria de la instancia)."
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Qué NO se verificó",
+   "bullets": [
+    "Persistencia de los datos previos a V5 en Render, latencia del rewrite, arranque en frío y Grafana.",
+    "Las etapas 2 y 3 se probaron a mano en Render, no con pruebas automáticas contra Render."
+   ]
+  }
+ ]
+}
