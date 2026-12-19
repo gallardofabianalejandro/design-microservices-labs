@@ -1,13 +1,13 @@
 {
  "title": "Unidad 4 - Starters del ecosistema y cobertura",
- "subtitle": "Microservicios eShop sobre ecosistema 2.15 a 2.26 · 2026-12-18",
+ "subtitle": "Microservicios eShop sobre ecosistema 2.26.0 · 2026-12-18",
  "output": "Starters-y-cobertura-unidad-4",
  "sections": [
   {
    "heading": "1. Cómo se generó cada servicio",
    "paragraphs": [
     "Los siete servicios (catalog, basket, ordering, payment, stock, gateway y bff) salen del archetype microservice-hexagonal-archetype y se compilan con las barreras del parent activas (ArchUnit, Taikai, NullAway, JaCoCo por paquete). Lo que no es de plantilla (dominio, casos de uso, adaptadores) se escribió con tests primero.",
-    "Cada servicio fija su propia versión del ecosistema: no se actualizan todos juntos. Es un hallazgo a vigilar: basket y payment/gateway quedaron en versiones viejas."
+    "Desde 2026-12-18 los siete servicios y la copia del monolito (solo identity) usan el ecosistema 2.26.0. Antes cada uno fijaba una versión distinta (2.10.0 a 2.26.0): conviene subirlos juntos en cada release."
    ]
   },
   {
@@ -26,12 +26,12 @@
     "rows": [
      [
       "catalog-service",
-      "2.25.0",
+      "2.26.0",
       "core, error-handling, observability, openapi, persistence, redis, security, testing (+ RabbitMQ, caché)"
      ],
      [
       "basket-service",
-      "2.22.1",
+      "2.26.0",
       "core, error-handling, httpclient, kafka, observability, openapi, persistence, resilience, security, testing (+ RabbitMQ)"
      ],
      [
@@ -41,23 +41,28 @@
      ],
      [
       "payment-service",
-      "2.15.1",
+      "2.26.0",
       "core, error-handling, observability, openapi, persistence, security, testing"
      ],
      [
       "stock-service",
-      "2.17.0",
+      "2.26.0",
       "los de payment + grpc"
      ],
      [
       "gateway-service",
-      "2.15.1",
+      "2.26.0",
       "core, error-handling, observability, openapi, security, testing (+ Spring Cloud Gateway WebMVC directo)"
      ],
      [
       "bff-service",
-      "2.17.0",
+      "2.26.0",
       "core, error-handling, graphql, observability, openapi, security, testing"
+     ],
+     [
+      "monolith (solo identity)",
+      "2.26.0",
+      "core, error-handling, observability, openapi, persistence, security, testing"
      ]
     ]
    }
@@ -193,8 +198,8 @@
    "heading": "5. Qué no se verificó",
    "bullets": [
     "Que la alerta de Grafana dispare con una saga real y que las métricas lleguen por OTLP.",
-    "Servicios con versiones viejas del ecosistema (basket, payment, gateway) con las correcciones nuevas.",
-    "Nada de esta unidad se probó fuera del compose local; Render sigue con el monolito."
+    "Nada de esta unidad se probó fuera del compose local; Render sigue con el monolito.",
+    "Los e2e de HA de ordering no se repitieron: ordering ya estaba en 2.26.0."
    ]
   }
  ]
