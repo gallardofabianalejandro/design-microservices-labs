@@ -1,6 +1,6 @@
 {
  "title": "Repaso para entrevista — unidad 4 (microservicios, eShop)",
- "subtitle": "Decisiones, respuestas cortas y repreguntas · 2026-12-18",
+ "subtitle": "Decisiones, respuestas cortas, repreguntas y preguntas Java 2026 · 2026-12-20",
  "output": "Repaso-entrevista-unidad-4",
  "sections": [
   {
@@ -420,6 +420,344 @@
     "Réplica de lectura y sharding: una sola máquina no mide nada real.",
     "Nada de esta unidad se probó fuera del compose local."
    ]
+  },
+  {
+   "heading": "Anexo: preguntas Java y microservicios 2026",
+   "page_break": true,
+   "paragraphs": [
+    "Lista para perfiles de 3 a 6 años. Prioridad Alta: suele definir la entrevista o se encadena con repreguntas. La última columna dice si hay un ejemplo propio en el lab; \"No\" significa estudiarlo aparte. Las respuestas son criterio general, no mediciones.",
+    "Empezar por: @Transactional y self-invocation, consumidor idempotente, outbox y saga, bloqueo optimista, ConcurrentHashMap, thread pool, OutOfMemoryError y consulta lenta. Las cuatro últimas no tienen ejemplo en el lab."
+   ]
+  },
+  {
+   "heading": "Core Java",
+   "table": {
+    "headers": [
+     "Pregunta",
+     "Respuesta corta",
+     "Prioridad",
+     "En el lab"
+    ],
+    "col_widths_mm": [
+     36,
+     88,
+     21,
+     25
+    ],
+    "rows": [
+     [
+      "Iteradores fail-fast y fail-safe",
+      "Fail-fast (ArrayList, HashMap) lanza ConcurrentModificationException si la colección cambia mientras se recorre; es un aviso de mejor esfuerzo, no una garantía. CopyOnWriteArrayList recorre una foto; ConcurrentHashMap es débilmente consistente: puede ver o no los cambios.",
+      "Media",
+      "No"
+     ],
+     [
+      "¿Cómo funciona ConcurrentHashMap?",
+      "Tabla de bins. Las lecturas no bloquean. Insertar en un bin vacío usa CAS; si hay colisión se sincroniza solo el primer nodo. Un bin largo pasa a árbol (8 entradas, tabla de 64 o más) y el redimensionado se reparte entre hilos. No admite null. Para operaciones compuestas usar compute o merge.",
+      "Alta",
+      "No"
+     ],
+     [
+      "Thread pool con la cola llena",
+      "ThreadPoolExecutor crea hilos hasta el núcleo, después encola, y con la cola llena crea hasta el máximo; recién ahí rechaza (AbortPolicy por defecto; CallerRunsPolicy frena al productor). Con cola sin límite el máximo nunca se usa y la memoria crece.",
+      "Alta",
+      "No"
+     ],
+     [
+      "Objeto mutable como clave de HashMap",
+      "Si cambia un campo usado en hashCode, la entrada queda en el bin viejo: get y remove no la encuentran y se puede insertar un duplicado. Usar claves inmutables (record).",
+      "Media",
+      "No"
+     ],
+     [
+      "SOLID con un ejemplo real",
+      "Inversión de dependencias: el caso de uso depende de un puerto y el adaptador (PostgreSQL, Kafka) se cambia sin tocarlo. Abierto/cerrado: un broker nuevo es otro OutboxSink, sin modificar el relay. Responsabilidad única: el controller solo traduce HTTP.",
+      "Alta",
+      "Sí: hexagonal y OutboxSink"
+     ],
+     [
+      "Optional: orElse() y orElseGet()",
+      "orElse evalúa su argumento siempre, aunque haya valor; orElseGet solo cuando está vacío. Importa si crearlo cuesta o tiene efectos.",
+      "Media",
+      "No"
+     ],
+     [
+      "OutOfMemoryError en producción",
+      "Leer qué memoria falló (heap, metaspace, direct, no poder crear hilos). Sacar heap dump (HeapDumpOnOutOfMemoryError) y revisar en un analizador qué retiene: cachés sin límite, colas sin límite, resultados enormes. Comparar con GC logs, límite del contenedor y el último cambio.",
+      "Alta",
+      "No"
+     ],
+     [
+      "Virtual threads: cuándo sí y cuándo no",
+      "Sirven con muchas tareas que esperan I/O: bloquear deja libre el hilo portador. No aceleran cálculo y no agrandan el pool de conexiones: el cuello pasa a la base. Desde Java 24 synchronized ya no los ancla; el código nativo sí.",
+      "Alta",
+      "Parcial: se usan hilos virtuales"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Spring Boot y microservicios",
+   "table": {
+    "headers": [
+     "Pregunta",
+     "Respuesta corta",
+     "Prioridad",
+     "En el lab"
+    ],
+    "col_widths_mm": [
+     36,
+     88,
+     21,
+     25
+    ],
+    "rows": [
+     [
+      "¿Cómo funciona la autenticación con JWT?",
+      "El emisor firma un token con los datos y el vencimiento; cada servicio valida firma, vencimiento, emisor y audiencia sin consultar una sesión. Contra: revocar antes de que venza es difícil, por eso vida corta y refresh.",
+      "Alta",
+      "Sí: RS256 y JWKS (pregunta 6)"
+     ],
+     [
+      "OAuth2 contra JWT",
+      "No son alternativas: OAuth2 es un protocolo para delegar autorización; JWT es un formato de token. OAuth2 puede usar JWT u otro token opaco. Para autenticar al usuario se usa OpenID Connect.",
+      "Alta",
+      "Parcial: resource server"
+     ],
+     [
+      "RestTemplate, WebClient y RestClient",
+      "RestTemplate es la API vieja y está en retirada. RestClient es bloqueante y fluida, la opción normal en MVC. WebClient es reactiva: para WebFlux o streaming.",
+      "Media",
+      "Sí: RestClient con @HttpExchange"
+     ],
+     [
+      "¿Cómo se comunican los microservicios?",
+      "Síncrono (REST, gRPC) cuando se necesita la respuesta ya; asíncrono (eventos) cuando alcanza con que ocurra después. El síncrono acopla disponibilidad: timeouts y circuit breaker.",
+      "Alta",
+      "Sí: preguntas 3, 8 y 11"
+     ],
+     [
+      "¿Para qué un API Gateway?",
+      "Entrada única: ruteo, validación de token, límites y errores uniformes. No reemplaza la autorización de cada servicio y hay que escalarlo para que no sea punto único de falla.",
+      "Media",
+      "Sí: pregunta 7"
+     ],
+     [
+      "Excepciones globales en Spring Boot",
+      "@RestControllerAdvice que traduce excepciones de dominio a estados HTTP con ProblemDetail. No filtrar detalles internos y loguear con id de correlación.",
+      "Media",
+      "Sí: starter de errores"
+     ],
+     [
+      "¿Cómo funciona @Transactional?",
+      "Spring envuelve el bean en un proxy que abre la transacción antes del método y confirma o revierte al salir. Por defecto revierte con RuntimeException y Error, no con excepciones chequeadas. La transacción va ligada al hilo.",
+      "Alta",
+      "No"
+     ],
+     [
+      "¿Por qué falla al llamar un método de la misma clase?",
+      "La llamada con this no pasa por el proxy, así que la anotación no se aplica. Solución: mover el método a otro bean o usar TransactionTemplate.",
+      "Alta",
+      "Sí: TransactionTemplate en los starters"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Kafka y mensajería",
+   "table": {
+    "headers": [
+     "Pregunta",
+     "Respuesta corta",
+     "Prioridad",
+     "En el lab"
+    ],
+    "col_widths_mm": [
+     36,
+     88,
+     21,
+     25
+    ],
+    "rows": [
+     [
+      "¿Por qué Kafka y no RabbitMQ?",
+      "Kafka es un log: retiene, permite releer, escala por particiones y ordena dentro de cada una. RabbitMQ es un broker de colas: ruteo flexible y reintento o descarte por mensaje. Se elige por el patrón de uso, no por moda.",
+      "Alta",
+      "Sí: pregunta 11"
+     ],
+     [
+      "¿Cómo funcionan las particiones?",
+      "Un tópico se divide en particiones; la clave decide cuál. Dentro de un grupo, cada partición la lee un solo consumidor, así que la cantidad de particiones limita el paralelismo.",
+      "Alta",
+      "Parcial"
+     ],
+     [
+      "El consumidor cae a mitad de un lote",
+      "Lo que no confirmó offset se vuelve a entregar a otro consumidor tras el rebalanceo. Habrá repetidos: el efecto debe ser idempotente.",
+      "Alta",
+      "Sí: Inbox"
+     ],
+     [
+      "¿Cómo mantener el orden?",
+      "Misma clave, misma partición, y procesar en serie esa partición. Cuidar los reintentos que dejan pasar mensajes posteriores. No hay orden global.",
+      "Alta",
+      "Parcial: pregunta 11"
+     ],
+     [
+      "¿Cómo hacer idempotente un consumidor?",
+      "Guardar el id del evento en la misma transacción que el efecto (Inbox, con clave única). Si el read model está en otra base, además aplicar solo versiones mayores.",
+      "Alta",
+      "Sí: Inbox y upsertIfNewer"
+     ],
+     [
+      "¿Qué es una dead letter queue?",
+      "Cola a la que van los mensajes que fallan tras varios intentos, para no bloquear el resto. Necesita alerta y un modo de reprocesar.",
+      "Media",
+      "Sí: RabbitMQ, 3 intentos"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Base de datos y JPA",
+   "table": {
+    "headers": [
+     "Pregunta",
+     "Respuesta corta",
+     "Prioridad",
+     "En el lab"
+    ],
+    "col_widths_mm": [
+     36,
+     88,
+     21,
+     25
+    ],
+    "rows": [
+     [
+      "Caché de primer y segundo nivel",
+      "El primer nivel es el contexto de persistencia: siempre activo y dura lo que la sesión. El segundo es compartido entre sesiones, opcional, y hay que definir cómo se invalida.",
+      "Media",
+      "No"
+     ],
+     [
+      "¿Qué es el problema N+1?",
+      "Una consulta trae N filas y después se hace una más por cada una. Se corrige con join fetch, entity graph, carga por lotes o consulta por ids.",
+      "Alta",
+      "Sí: pregunta 9"
+     ],
+     [
+      "Encontrar y arreglar una consulta lenta",
+      "Medir primero (pg_stat_statements, log de lentas), ver el plan con EXPLAIN ANALYZE, revisar índices, filas leídas contra devueltas y estadísticas. Cambiar una cosa y volver a medir.",
+      "Alta",
+      "No"
+     ],
+     [
+      "Dos usuarios actualizan la misma fila",
+      "Bloqueo optimista con versión (@Version, ETag e If-Match): el segundo recibe conflicto y relee. Pesimista (SELECT FOR UPDATE) si el conflicto es frecuente y la operación corta.",
+      "Alta",
+      "Sí: If-Match en basket"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Diseño de sistemas",
+   "table": {
+    "headers": [
+     "Pregunta",
+     "Respuesta corta",
+     "Prioridad",
+     "En el lab"
+    ],
+    "col_widths_mm": [
+     36,
+     88,
+     21,
+     25
+    ],
+    "rows": [
+     [
+      "Diseñar un sistema de pagos",
+      "Clave de idempotencia por operación, estados explícitos, historial que no se edita, outbox para avisar, reintentos con conciliación contra el proveedor (un timeout no dice si cobró) y nada de datos de tarjeta propios.",
+      "Alta",
+      "Parcial: payment y saga"
+     ],
+     [
+      "1 millón de transacciones por hora",
+      "Son unas 280 por segundo de promedio; diseñar para el pico, por ejemplo 3 a 5 veces. Servicios sin estado, idempotencia, cola para lo que puede esperar, índices y pool de conexiones. Medir antes de particionar.",
+      "Alta",
+      "No: nada medido a esa escala"
+     ],
+     [
+      "Saga contra 2PC",
+      "2PC bloquea recursos hasta que todos confirman y depende del coordinador. Saga encadena transacciones locales y compensa; a cambio hay estados intermedios visibles.",
+      "Alta",
+      "Sí: pregunta 4"
+     ],
+     [
+      "¿Qué es el outbox transaccional?",
+      "Guardar el dato y el evento en la misma transacción y publicar después con un relay. Evita perder el evento entre el commit y el broker; la entrega es al menos una vez.",
+      "Alta",
+      "Sí: pregunta 5"
+     ],
+     [
+      "Consultar datos de dos servicios",
+      "Composición por API (por ids) o read model alimentado por eventos (CQRS). Nunca un JOIN entre bases.",
+      "Alta",
+      "Sí: pregunta 9"
+     ],
+     [
+      "¿Cómo funciona un lock distribuido?",
+      "Un recurso compartido (Redis con SET NX y vencimiento, o una fila con lease) da exclusividad por tiempo. Si el dueño se pausa puede vencer: hace falta un número de versión o fencing token que el destino verifique.",
+      "Media",
+      "Parcial: lease con SKIP LOCKED"
+     ]
+    ]
+   }
+  },
+  {
+   "heading": "Producción",
+   "table": {
+    "headers": [
+     "Pregunta",
+     "Respuesta corta",
+     "Prioridad",
+     "En el lab"
+    ],
+    "col_widths_mm": [
+     36,
+     88,
+     21,
+     25
+    ],
+    "rows": [
+     [
+      "Blue-green contra canary",
+      "Blue-green: dos entornos y se cambia todo el tráfico; volver es inmediato. Canary: un porcentaje primero y se sube mirando métricas. Ambos exigen cambios de base compatibles hacia atrás.",
+      "Media",
+      "No"
+     ],
+     [
+      "¿Qué es un circuit breaker?",
+      "Tras muchos fallos deja de llamar por un tiempo y responde rápido; después prueba con pocas llamadas. Se combina con timeout y reintentos acotados.",
+      "Alta",
+      "Sí: pregunta 3"
+     ],
+     [
+      "¿Cómo limitar el consumo de una API?",
+      "Token bucket por usuario o clave, en el gateway, con contador compartido si hay varias instancias. Responder 429 con Retry-After.",
+      "Media",
+      "Sí: límite de checkout en gateway"
+     ],
+     [
+      "Seguir una petición por seis servicios",
+      "Trazas distribuidas: cada salto propaga traceparent (OpenTelemetry) y los logs llevan el mismo trace id. Con eventos hay que copiarlo en las cabeceras.",
+      "Media",
+      "Parcial: falta verificar el envío OTLP"
+     ]
+    ]
+   }
   }
  ]
 }
