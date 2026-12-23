@@ -39,6 +39,8 @@ before(async () => {
   await fetch(BASE + '/api/auth/register', { method: 'POST', headers: json, body: creds });
   token = (await (await fetch(BASE + '/api/auth/login', { method: 'POST', headers: json, body: creds })).json()).accessToken;
   await waitFor(async () => (await cart()).status === 200, 'basket-service listo');
+  // el carrito responde aun con el catalogo caido: se espera a que agregar funcione (pudo quedar arrancando)
+  await waitFor(async () => (await addItem(8, 1)).status === 200, 'catalog-service listo', 150);
 });
 
 after(async () => {
